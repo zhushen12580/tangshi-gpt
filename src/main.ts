@@ -269,9 +269,10 @@ Promise.all([backendReady, loadDatasetWithRetry()])
       }, (error) => `无法载入存档：${error instanceof Error ? error.message : String(error)}`);
     });
     deleteBtn.addEventListener('click', () => {
-      if (!confirm('确定删除存档？')) return;
+      const saved = checkpoint;
+      if (!saved || !confirm('确定删除存档？')) return;
       return runSaveAction(async () => {
-        const deleted = await deleteCheckpoint(checkpoint?.savedAt);
+        const deleted = await deleteCheckpoint(saved);
         checkpoint = null;
         compatible = false;
         saveStatus.textContent = deleted ? '存档已删除' : '没有删除：别的页面刚存了新存档，刷新后可以看到';

@@ -13,6 +13,7 @@ export interface Checkpoint extends TrainerSnapshot {
   config: GPTConfig;
   samples: SampleRecord[];
   savedAt: number;
+  id?: string;
 }
 
 export function makeCheckpoint(
@@ -21,6 +22,7 @@ export function makeCheckpoint(
   return {
     ...s, version: CHECKPOINT_VERSION, vocabHash, config: { ...config },
     samples: samples.map((sample) => ({ ...sample })), savedAt: now,
+    id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join(''),
   };
 }
 
@@ -68,7 +70,9 @@ export async function saveCheckpoint(c: Checkpoint, idb = globalThis.indexedDB):
   await transact(idb, 'readwrite', (store) => store.put(c, KEY));
 }
 
-const DELETED_KEY = 'tangshi-gpt:deleted'; // localStorage：已确认删除、可能还没删掉的存档的 savedAt
+const DELETED_KEY = 'tangshi-gpt:deleted';
+// Older version 1 checkpoints used their timestamp in the deletion marker.
+const identity = (c: Checkpoint): string => c.id ?? String(c.savedAt);
 // localStorage 被禁用或不存在时访问就抛错，这时不记号，只做原来的异步删除
 const withStorage = <T>(fn: (ls: Storage) => T): T | undefined => {
   try {
@@ -81,31 +85,30 @@ const withStorage = <T>(fn: (ls: Storage) => T): T | undefined => {
 export async function loadCheckpoint(idb = globalThis.indexedDB): Promise<Checkpoint | null> {
   if (!idb) return null;
   const c = (await transact<Checkpoint | undefined>(idb, 'readonly', (store) => store.get(KEY))) ?? null;
-  if (c && withStorage((ls) => ls.getItem(DELETED_KEY)) === String(c.savedAt)) {
-    await deleteCheckpoint(c.savedAt, idb); // 上次确认删除后没来得及删完：补删，当作没有存档
-    return null;
+  if (c && withStorage((ls) => ls.getItem(DELETED_KEY)) === identity(c)) {
+    return await removeCheckpoint(identity(c), idb) ? null : loadCheckpoint(idb);
   }
   return c;
 }
 
-/**
- * 删除要等 IndexedDB 的异步回调才发出请求。确认后马上刷新、主线程又正忙时，新页面先提交，
- * 删除请求根本没发出去，存档又回来了（verify 发现 F-3951d65ec84e）。所以调用时先同步记下 savedAt，
- * 删完再清掉；loadCheckpoint 读到的还是这个存档，就补删。不给 savedAt（不兼容、没有 savedAt 的存档）就直接删。
- * 返回 false：存储里已经是别的存档（另一个标签页刚存的），没有删
- */
-export async function deleteCheckpoint(savedAt?: number, idb = globalThis.indexedDB): Promise<boolean> {
-  if (savedAt !== undefined) withStorage((ls) => ls.setItem(DELETED_KEY, String(savedAt)));
-  // 读和删在同一个写事务里：只删 savedAt 还对得上的存档，别的标签页刚存的新档留着（release 发现 F-79cf48a1ec23）。
-  // 事务的结果是读到的存档（直接删时是 undefined）
-  const stored: Checkpoint | undefined = idb && await transact(idb, 'readwrite', (store): IDBRequest => {
-    if (savedAt === undefined) return store.delete(KEY);
+/** Record the confirmed deletion synchronously so it can be retried after a reload. */
+export async function deleteCheckpoint(checkpoint: Checkpoint, idb = globalThis.indexedDB): Promise<boolean> {
+  const target = identity(checkpoint);
+  withStorage((ls) => ls.setItem(DELETED_KEY, target));
+  return removeCheckpoint(target, idb);
+}
+
+async function removeCheckpoint(target: string, idb: IDBFactory | undefined): Promise<boolean> {
+  // Compare and delete in one write transaction so another tab's replacement survives.
+  const stored = idb && await transact<Checkpoint | undefined>(idb, 'readwrite', (store) => {
     const request = store.get(KEY);
     request.onsuccess = () => {
-      if ((request.result as Checkpoint | undefined)?.savedAt === savedAt) store.delete(KEY);
+      if (request.result && identity(request.result) === target) store.delete(KEY);
     };
     return request;
   });
-  withStorage((ls) => ls.removeItem(DELETED_KEY));
-  return stored === undefined || stored.savedAt === savedAt;
+  withStorage((ls) => {
+    if (ls.getItem(DELETED_KEY) === target) ls.removeItem(DELETED_KEY);
+  });
+  return stored === undefined || identity(stored) === target;
 }

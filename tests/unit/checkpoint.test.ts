@@ -13,7 +13,7 @@ const checkpoint = () => makeCheckpoint(snapshot, '01234567', config, [], 123);
 
 test('存档保留二进制权重，只兼容同版本、字表和模型配置', () => {
   const c = checkpoint();
-  expect(c).toEqual({ ...snapshot, version: 1, config, vocabHash: '01234567', samples: [], savedAt: 123 });
+  expect(c).toEqual({ ...snapshot, version: 1, config, vocabHash: '01234567', samples: [], savedAt: 123, id: expect.any(String) });
   expect(isCompatible(c, c.vocabHash, { ...config })).toBe(true);
   expect(isCompatible(c, '76543210', config)).toBe(false);
   for (const key of Object.keys(config) as (keyof typeof config)[]) {
@@ -92,24 +92,26 @@ test('确认删除时先同步记下，删除没来得及提交就离开页面�
   try {
     const data = new Map<string, unknown>();
     const idb = fakeIndexedDB(data);
-    await saveCheckpoint(checkpoint(), idb);
+    const old = checkpoint();
+    await saveCheckpoint(old, idb);
     // 删除请求要等 IndexedDB 异步回调才发出；记号必须在调用的这一刻就写好（verify 发现 F-3951d65ec84e）
-    const pending = deleteCheckpoint(123, fakeIndexedDB(new Map())); // 模拟“这次删除丢了”：真正的数据没动
-    expect(ls.getItem('tangshi-gpt:deleted')).toBe('123');
+    const pending = deleteCheckpoint(old, fakeIndexedDB(new Map())); // 模拟“这次删除丢了”：真正的数据没动
+    expect(ls.getItem('tangshi-gpt:deleted')).toBe(old.id);
     await pending;
-    ls.setItem('tangshi-gpt:deleted', '123'); // 页面在删除完成前就走了，记号还在
+    ls.setItem('tangshi-gpt:deleted', old.id!); // 页面在删除完成前就走了，记号还在
     expect(data.has('latest')).toBe(true);
     await expect(loadCheckpoint(idb)).resolves.toBeNull();
     expect(data.has('latest')).toBe(false); // 补删了
     expect(ls.getItem('tangshi-gpt:deleted')).toBeNull();
 
     // 之后新存的档（savedAt 不同）不受旧记号影响
-    ls.setItem('tangshi-gpt:deleted', '123');
-    await saveCheckpoint(makeCheckpoint(snapshot, '01234567', config, [], 456), idb);
+    ls.setItem('tangshi-gpt:deleted', old.id!);
+    const newer = makeCheckpoint(snapshot, '01234567', config, [], 456);
+    await saveCheckpoint(newer, idb);
     await expect(loadCheckpoint(idb)).resolves.toMatchObject({ savedAt: 456 });
 
     // 正常删除：删完记号清掉
-    await deleteCheckpoint(456, idb);
+    await deleteCheckpoint(newer, idb);
     expect(data.has('latest')).toBe(false);
     expect(ls.getItem('tangshi-gpt:deleted')).toBeNull();
   } finally {
@@ -123,9 +125,10 @@ test('补删前另一个标签页刚存了新档，新档留着（release 发现
   try {
     const data = new Map<string, unknown>();
     const idb = fakeIndexedDB(data);
-    await saveCheckpoint(checkpoint(), idb);
-    ls.setItem('tangshi-gpt:deleted', '123'); // 上次确认删除第 123 号，没来得及删完
-    const newer = makeCheckpoint(snapshot, '01234567', config, [], 456);
+    const old = checkpoint();
+    await saveCheckpoint(old, idb);
+    ls.setItem('tangshi-gpt:deleted', old.id!); // 上次确认删除第 123 号，没来得及删完
+    const newer = makeCheckpoint({ ...snapshot, step: 2 }, '01234567', config, [], 123);
     let opens = 0;
     const racing = {
       open: (name: string, version?: number) => {
@@ -134,15 +137,15 @@ test('补删前另一个标签页刚存了新档，新档留着（release 发现
         return idb.open(name, version);
       },
     } as IDBFactory;
-    await expect(loadCheckpoint(racing)).resolves.toBeNull();
+    await expect(loadCheckpoint(racing)).resolves.toBe(newer);
     expect(data.get('latest')).toBe(newer);
     expect(ls.getItem('tangshi-gpt:deleted')).toBeNull();
     await expect(loadCheckpoint(idb)).resolves.toBe(newer);
 
     // 用户确认删除第 123 号时，存储里已经是别的标签页的新档：同样不删，并告诉调用方没删
-    await expect(deleteCheckpoint(123, idb)).resolves.toBe(false);
+    await expect(deleteCheckpoint(old, idb)).resolves.toBe(false);
     expect(data.get('latest')).toBe(newer);
-    await expect(deleteCheckpoint(456, idb)).resolves.toBe(true);
+    await expect(deleteCheckpoint(newer, idb)).resolves.toBe(true);
     expect(data.has('latest')).toBe(false);
   } finally {
     vi.unstubAllGlobals();
@@ -154,7 +157,24 @@ test('IndexedDB 不可用时拒绝保存，读取和删除按无存档处理', a
   try {
     await expect(saveCheckpoint(checkpoint(), undefined)).rejects.toBeInstanceOf(StorageUnavailableError);
     await expect(loadCheckpoint(undefined)).resolves.toBeNull();
-    await expect(deleteCheckpoint(undefined)).resolves.toBe(true);
+    await expect(deleteCheckpoint(checkpoint())).resolves.toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('没有 ID 的旧存档仍可读取，并能恢复升级前未完成的删除', async () => {
+  const ls = fakeLocalStorage();
+  vi.stubGlobal('localStorage', ls);
+  try {
+    const legacy = checkpoint();
+    delete legacy.id;
+    const idb = fakeIndexedDB(new Map());
+    await saveCheckpoint(legacy, idb);
+    await expect(loadCheckpoint(idb)).resolves.toEqual(legacy);
+    ls.setItem('tangshi-gpt:deleted', String(legacy.savedAt));
+    await expect(loadCheckpoint(idb)).resolves.toBeNull();
+    expect(ls.getItem('tangshi-gpt:deleted')).toBeNull();
   } finally {
     vi.unstubAllGlobals();
   }

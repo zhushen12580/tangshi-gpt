@@ -1,4 +1,4 @@
-﻿import { expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { num, openApp, waitForStep, waitReady } from './helpers';
 
 test('保存、刷新、载入、继续', async ({ page }) => {
@@ -158,26 +158,21 @@ test('确认删除后马上重新打开页面，主线程正忙也不会让存�
   await expect(status).toHaveText('');
 });
 
-test('确认删除时别的页面刚存了新存档：不删，也不说已删除', async ({ page }) => {
+test('两个标签页在同一毫秒保存，确认删除旧档时保留新档', async ({ page, context }) => {
+  await context.addInitScript(() => { Date.now = () => 123; });
   await openApp(page, '?backend=webgl');
   await waitReady(page);
   const status = page.getByTestId('save-status');
   await page.getByTestId('save').click();
   await expect(status).toHaveText('已保存：第 0 步', { timeout: 60_000 });
-  // 模拟另一个标签页：把存档换成 savedAt 不同的新存档（release 发现 F-79cf48a1ec23）
-  await page.evaluate(() => new Promise<void>((resolve, reject) => {
-    const request = indexedDB.open('tangshi-gpt', 1);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      const db = request.result;
-      const tx = db.transaction('checkpoints', 'readwrite');
-      tx.onabort = () => { db.close(); reject(tx.error); };
-      tx.oncomplete = () => { db.close(); resolve(); };
-      const store = tx.objectStore('checkpoints');
-      const get = store.get('latest');
-      get.onsuccess = () => store.put({ ...get.result, savedAt: get.result.savedAt + 1 }, 'latest');
-    };
-  }));
+
+  const otherTab = await context.newPage();
+  await openApp(otherTab, '?backend=webgl');
+  await waitReady(otherTab);
+  await otherTab.getByTestId('save').click();
+  await expect(otherTab.getByTestId('save-status')).toHaveText('已保存：第 0 步', { timeout: 60_000 });
+  await otherTab.close();
+
   page.once('dialog', dialog => dialog.accept());
   await page.getByTestId('delete-save').click();
   await expect(status).toHaveText('没有删除：别的页面刚存了新存档，刷新后可以看到');
