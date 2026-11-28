@@ -6,7 +6,7 @@
 
 **在线体验：<https://zhushen12580.github.io/tangshi-gpt/>**（推荐 Chrome 或 Edge 113+，可以用上 WebGPU）
 
-**[1 分钟看懂原理](https://zhushen12580.github.io/tangshi-gpt/explainer.mp4)**（约 1 分半的动画，无配音，中文字幕；[文字版](public/explainer.txt)）
+**[1 分钟看懂原理](https://zhushen12580.github.io/tangshi-gpt/explainer.mp4)**（约 1 分半的动画，带普通话旁白和中文字幕；[文字版](public/explainer.txt)）
 
 ![唐诗 GPT 用 WebGPU 训练到第 580 步：loss 曲线、验证 loss 圆点，以及每 50 步生成的诗](docs/images/demo.png)
 
@@ -164,6 +164,8 @@ CHINESE_POETRY_BASE='https://cdn.jsdelivr.net/gh/chinese-poetry/chinese-poetry@b
 完成后 `git status --porcelain public/data` 应该没有任何输出。来源和许可的详细信息见 [`public/data/NOTICE.txt`](public/data/NOTICE.txt)。
 
 ## 重新生成原理视频
+
+生成带旁白的 MP4 需要 Windows，并已安装简体中文（zh-CN）语音。
 
 需要一台支持 WebGPU 或 WebGL 硬件加速的机器。如果尚未安装 Chromium，先运行 `npx playwright install chromium`。按顺序执行以下两条命令。
 

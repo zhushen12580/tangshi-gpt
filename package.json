@@ -18,6 +18,7 @@
     "build:explainer-video": "node scripts/build-explainer.mjs video"
   },
   "devDependencies": {
+    "@mediabunny/aac-encoder": "^1.66.5",
     "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.9",
     "@vitest/coverage-v8": "^5.1.1",

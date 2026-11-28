@@ -6,9 +6,11 @@
 //   打开 explainer/render.html，把 trace.json 渲染成 public/explainer.mp4，并写文字版 public/explainer.txt。
 //   --stills 另把每个分镜中间那一帧存成 PNG，放到 test-results/explainer-stills/，供人工检查。
 // 页面在 Playwright 的 Chromium 里跑；channel: 'chromium' 是新 headless，能用上真实 GPU。
+import { execFile } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
 
@@ -51,7 +53,14 @@ async function recordTrace(args) {
 }
 
 async function renderVideo(args) {
+  if (process.platform !== 'win32') throw new Error('Narration rendering requires Windows with a zh-CN text-to-speech voice.');
   const result = await withPage('render.html', async (page) => {
+    const lines = await page.evaluate(() => window.__narration());
+    const captions = Buffer.from(JSON.stringify(lines)).toString('base64');
+    const { stdout } = await promisify(execFile)('powershell.exe', [
+      '-NoProfile', '-File', join(ROOT, 'scripts', 'explainer-narration.ps1'), captions,
+    ], { maxBuffer: 12 * 1024 * 1024, windowsHide: true });
+    await page.evaluate((clips) => window.__render(clips), JSON.parse(stdout));
     await page.waitForFunction(() => window.__video, null, { timeout: RENDER_TIMEOUT, polling: 1000 });
     const video = await page.evaluate(() => window.__video);
     if (video.error || !args.includes('--stills')) return video;

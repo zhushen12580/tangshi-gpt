@@ -192,7 +192,7 @@ describe('入库的视频和文字版', () => {
     expect(file.slice(1)).toBe(transcript(trace));
   });
 
-  test('explainer.mp4 ≤ 4 MiB，H.264，moov 在 mdat 前，时长 60–90 秒', () => {
+  test('explainer.mp4 ≤ 4 MiB，H.264 画面和 AAC 旁白，moov 在 mdat 前，时长 60–90 秒', () => {
     const buf = readFileSync('public/explainer.mp4');
     expect(buf.length).toBeLessThanOrEqual(4 * 1024 * 1024);
     const boxes = (start: number, end: number) => {
@@ -215,6 +215,8 @@ describe('入库的视频和文字版', () => {
     expect(buf.includes('avc1', 0, 'latin1')).toBe(true);
 
     const moov = top.find((b) => b.type === 'moov')!;
+    const tracks = boxes(moov.start + 8, moov.end).filter((b) => b.type === 'trak');
+    expect(tracks.some(({ start, end }) => buf.subarray(start, end).includes('mp4a'))).toBe(true);
     const mvhd = boxes(moov.start + 8, moov.end).find((b) => b.type === 'mvhd')!;
     const v1 = buf[mvhd.start + 8] === 1; // version 1 的时间字段是 64 位
     const timescale = buf.readUInt32BE(mvhd.start + (v1 ? 28 : 20));

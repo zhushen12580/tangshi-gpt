@@ -6,7 +6,7 @@ English | [简体中文](README.zh-CN.md)
 
 **Live demo: https://zhushen12580.github.io/tangshi-gpt/** (Chrome or Edge 113+ recommended for WebGPU)
 
-**[How it works in 1 minute](https://zhushen12580.github.io/tangshi-gpt/explainer.mp4)** (a short animation with Chinese captions, no voice-over; [transcript](public/explainer.txt))
+**[How it works in 1 minute](https://zhushen12580.github.io/tangshi-gpt/explainer.mp4)** (a short animation with Mandarin narration and Chinese captions; [transcript](public/explainer.txt))
 
 ![Tangshi GPT after 580 training steps on WebGPU: the loss curve with validation-loss dots, and the poems sampled every 50 steps](docs/images/demo.png)
 
@@ -164,6 +164,8 @@ CHINESE_POETRY_BASE='https://cdn.jsdelivr.net/gh/chinese-poetry/chinese-poetry@b
 Afterwards `git status --porcelain public/data` should print nothing. Source and license details are in [`public/data/NOTICE.txt`](public/data/NOTICE.txt).
 
 ## Regenerating the explainer video
+
+Rendering the narrated MP4 requires Windows with a Simplified Chinese (zh-CN) text-to-speech voice installed.
 
 Use a machine with WebGPU or WebGL hardware acceleration and install Chromium with `npx playwright install chromium` if needed. Run these commands in order:
 

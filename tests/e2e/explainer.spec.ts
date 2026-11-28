@@ -20,6 +20,7 @@ test('打开、播放、关闭', async ({ page }) => {
   await open.click();
   await expect(dialog).toBeVisible();
   await expect(video).toHaveJSProperty('controls', true);
+  await expect(video).toHaveJSProperty('muted', false);
   await expect(video).not.toHaveAttribute('autoplay');
   await page.waitForTimeout(2_000);
   await expect(video).toHaveJSProperty('paused', true);
@@ -29,6 +30,12 @@ test('打开、播放、关闭', async ({ page }) => {
   const duration = await video.evaluate((el: HTMLVideoElement) => el.duration);
   expect(duration).toBeGreaterThanOrEqual(60);
   expect(duration).toBeLessThanOrEqual(90);
+  const hasNarration = await video.evaluate(async (el: HTMLVideoElement) => {
+    const mp4 = await (await fetch(el.currentSrc)).arrayBuffer();
+    const audio = await new OfflineAudioContext(1, 1, 24_000).decodeAudioData(mp4);
+    return audio.getChannelData(0).subarray(0, 72_000).some((sample) => Math.abs(sample) > 0.01);
+  });
+  expect(hasNarration).toBe(true);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(video).toHaveJSProperty('paused', true);
