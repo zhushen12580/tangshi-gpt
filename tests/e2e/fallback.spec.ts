@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { num, openApp, waitReady } from './helpers';
+import { num, openApp, waitReady, READY_WITHIN } from './helpers';
 
 test('没有 WebGPU 时降级到 WebGL', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { get: () => undefined }));
@@ -26,7 +26,7 @@ for (const { name, fulfill } of BAD_RESPONSES) test(`数据集加载失败时可
 
   await page.unroute('**/data/poems.json');
   await retry.click();
-  await waitReady(page);
+  await waitReady(page, READY_WITHIN);
   await expect(page.getByTestId('data-error')).toBeHidden();
 });
 

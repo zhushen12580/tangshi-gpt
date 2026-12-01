@@ -4,10 +4,16 @@ export async function openApp(page: Page, query = ''): Promise<void> {
   await page.goto('./' + query);
 }
 
-/** 「开始训练」在 10 秒内可用 */
-export async function waitReady(page: Page): Promise<void> {
+/** 规格要求的「10 秒内可用」：故事 1 的加载状态和故事 6(b) 的重试按这个上限断言 */
+export const READY_WITHIN = 10_000;
+
+/**
+ * 等「开始训练」可用。别的用例里就绪只是前提，默认给 60 秒：同一台机器上还有别的浏览器在跑时，
+ * 页面偶尔要十几秒才开始执行脚本，10 秒的上限会让测存档等功能的用例误报（release 发现 F-a9817b642d42）
+ */
+export async function waitReady(page: Page, timeout = 60_000): Promise<void> {
   const btn = page.getByTestId('start-toggle');
-  await expect(btn).toBeEnabled({ timeout: 10_000 });
+  await expect(btn).toBeEnabled({ timeout });
   await expect(btn).toHaveText('开始训练');
 }
 
