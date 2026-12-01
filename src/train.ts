@@ -161,7 +161,7 @@ export class Trainer {
   }
 
   /** 在整个验证集上做前向（不求梯度），返回平均 loss */
-  async evalValLoss(): Promise<number> {
+  async evalValLoss(params: Params = this.params): Promise<number> {
     const { val, bosId } = this.o;
     const size = this.o.microBatch ?? VAL_CHUNK;
     let sum = 0;
@@ -171,7 +171,7 @@ export class Trainer {
       const loss = tf.tidy(() => {
         const x = tf.tensor2d(chunk.map((p) => [bosId, ...p.slice(0, -1)]), undefined, 'int32');
         const y = tf.tensor2d(chunk, undefined, 'int32');
-        return lossFn(this.params, this.cfg, x, y);
+        return lossFn(params, this.cfg, x, y);
       });
       sum += (await loss.data())[0] * chunk.length; // 每首字数相同，按首数加权就是整体平均
       loss.dispose();
@@ -300,17 +300,19 @@ export class Trainer {
 
   private async run(): Promise<void> {
     let nan = false;
+    const trainOneStep = async () => {
+      if (this.stopRequested) return; // 等待采样时也可能收到暂停请求
+      const loss = await this.step(); // 通过 this.step 调用，单测会 spy 它
+      if (loss === null) return; // 算到一半暂停了，这一步已放弃
+      nan = !Number.isFinite(loss);
+      if (!nan) await this.milestoneIfDue(); // 紧跟在这一步后面：停在第 50 步时，它的里程碑也已经做完
+    };
     try {
-      // 每一步也排在 runBetweenSteps 的链上，插队的任务就只会落在两步之间
-      await this.runBetweenSteps(() => this.milestoneIfDue()); // 第 0 步的里程碑在第一步训练之前
+      // 每一步也排在 runBetweenSteps 的链上，插队的任务就只会落在两步之间。
+      // 第 0 步的里程碑在第一步训练之前；分块训练（CPU）时第一步插在写诗和验证之间
+      await this.runBetweenSteps(() => this.milestoneIfDue(this.o.microBatch ? trainOneStep : undefined));
       while (!this.stopRequested && !nan) {
-        await this.runBetweenSteps(async () => {
-          if (this.stopRequested) return; // 等待采样时也可能收到暂停请求
-          const loss = await this.step(); // 通过 this.step 调用，单测会 spy 它
-          if (loss === null) return; // 算到一半暂停了，这一步已放弃
-          nan = !Number.isFinite(loss);
-          if (!nan) await this.milestoneIfDue(); // 紧跟在这一步后面：停在第 50 步时，它的里程碑也已经做完
-        });
+        await this.runBetweenSteps(trainOneStep);
         await yieldToUI(); // 界面才能刷新、响应点击
       }
     } finally {
@@ -327,15 +329,28 @@ export class Trainer {
     this.runStartedAt = null;
   }
 
-  /** 步数是 50 的倍数且这一步还没做过里程碑时：先等 onMilestoneStart（写诗），再算验证 loss、记下来，最后等 onMilestone 做完 */
-  private async milestoneIfDue(): Promise<void> {
+  /**
+   * 步数是 50 的倍数且这一步还没做过里程碑时：先等 onMilestoneStart（写诗），再算验证 loss、记下来，最后等 onMilestone 做完。
+   * 给了 beforeVal（CPU 后端的第一步）时，写完诗先做它，再用写诗时那份权重的副本算验证 loss：
+   * CPU 下验证集要算半分钟，挡在第一步前面，点「开始训练」后第 1 步会超过 60 秒（review 发现 F-af6160df822c）。
+   * 不是里程碑时直接做 beforeVal
+   */
+  private async milestoneIfDue(beforeVal?: () => Promise<void>): Promise<void> {
     const step = this.lossHistory.length;
-    if (step % MILESTONE_EVERY !== 0 || this.lastMilestoneStep === step) return;
+    if (step % MILESTONE_EVERY !== 0 || this.lastMilestoneStep === step) return beforeVal?.();
     await this.o.onMilestoneStart?.(step);
-    const valLoss = await this.evalValLoss();
-    this.valHistory.push({ step, loss: valLoss });
-    this.lastMilestoneStep = step;
-    await this.o.onMilestone?.({ step, valLoss });
+    const params = beforeVal
+      ? Object.fromEntries(Object.entries(this.params).map(([k, v]) => [k, tf.variable(v, false)]))
+      : this.params;
+    try {
+      await beforeVal?.();
+      const valLoss = await this.evalValLoss(params);
+      this.valHistory.push({ step, loss: valLoss });
+      this.lastMilestoneStep = step;
+      await this.o.onMilestone?.({ step, valLoss });
+    } finally {
+      if (params !== this.params) Object.values(params).forEach((v) => v.dispose());
+    }
   }
 
   private setState(s: TrainState): void {

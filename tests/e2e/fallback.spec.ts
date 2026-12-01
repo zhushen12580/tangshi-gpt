@@ -105,11 +105,12 @@ test('只用 CPU 时，验证中和一步算到一半点「暂停」，都在 2 
   };
 
   expect((await click()).text).toBe('暂停');
-  // 第 0 步的里程碑先写诗、再算验证 loss：诗出来以后，CPU 下验证集前向要算半分钟
+  // 第 0 步先写诗；CPU 下验证集前向要算半分钟，所以先训练第 1 步，再用第 0 步的权重补算验证 loss
   const meta = page.getByTestId('sample-item').locator('.sample-meta');
   await expect(meta).toHaveText(/验证 loss 计算中…/, { timeout: 120_000 });
+  await expect.poll(() => num(page, 'step'), { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
   await page.waitForTimeout(750);
-  expect((await expectQuickPause()).step).toBe('0');
+  expect((await expectQuickPause()).step).toBe('1');
   await expect(meta).toHaveText(/验证 loss 计算中…/); // 暂停确实落在验证中
 
   // 里程碑在后台做完：验证 loss 算完才补到记录上
@@ -117,7 +118,7 @@ test('只用 CPU 时，验证中和一步算到一半点「暂停」，都在 2 
   // 先完整训练一步，量出 CPU 上一步要多久
   const resumed = await click();
   expect(resumed.text).toBe('暂停');
-  await expect.poll(() => num(page, 'step'), { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => num(page, 'step'), { timeout: 60_000 }).toBeGreaterThanOrEqual(2);
   const stepMs = Date.now() - resumed.at;
   console.log(`CPU：一步用时约 ${(stepMs / 1000).toFixed(1)} 秒`);
 

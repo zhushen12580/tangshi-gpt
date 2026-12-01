@@ -109,9 +109,18 @@ test('载入训练前保存的存档（还没有验证 loss）后继续：第 0 
 test('载入第 99 步的存档后继续：第 100 步照常做里程碑', async () => {
   const milestones: number[] = [];
   const t = make({ onMilestone: ({ step }) => { milestones.push(step); } });
-  for (let i = 0; i < 99; i++) await t.step();
-  t.valHistory.push({ step: 0, loss: 2.4 }, { step: 50, loss: 2.2 });
-  await t.restore(await t.snapshot());
+  // 真训练 2 步让 Adam 建好矩变量，再把快照补成 99 步的历史；真训练 99 步在机器忙时会超时
+  for (let i = 0; i < 2; i++) await t.step();
+  const real = await t.snapshot();
+  const [iter, ...moments] = real.optimizer;
+  await t.restore({
+    ...real,
+    step: 99,
+    lossHistory: Array.from({ length: 99 }, (_, i) => real.lossHistory[i % 2]),
+    valHistory: [{ step: 0, loss: 2.4 }, { step: 50, loss: 2.2 }],
+    optimizer: [{ ...iter, data: new Float32Array([99]) }, ...moments],
+  });
+  expect(t.stats().step).toBe(99);
   t.start();
   await untilStep(101);
   await t.pause();
@@ -371,6 +380,43 @@ test('microBatch：分块求梯度再累加，与整个 batch 一步的 loss、�
   } finally {
     split.dispose();
   }
+});
+
+test('microBatch（CPU）：第 0 步先写诗，再训练第 1 步，最后用第 0 步的权重补算验证 loss', async () => {
+  const events: string[] = [];
+  const t: Trainer = make({
+    microBatch: 4,
+    onMilestoneStart: (step) => void events.push(`start ${step} trained ${t.lossHistory.length}`),
+    onMilestone: ({ step }) => void events.push(`done ${step} trained ${t.lossHistory.length}`),
+    onStep: (s) => {
+      events.push(`step ${s.step}`);
+      if (s.step === 2) void t.pause();
+    },
+  });
+  const fresh = tf.memory().numTensors;
+  const step0Val = await t.evalValLoss();
+  t.start();
+  await vi.waitFor(() => expect(t.state).toBe('paused'), { timeout: 10_000 });
+  await t.pause();
+  expect(events).toEqual(['start 0 trained 0', 'step 1', 'done 0 trained 1', 'step 2']);
+  expect(t.valHistory).toHaveLength(1);
+  expect(t.valHistory[0].step).toBe(0);
+  expect(t.valHistory[0].loss).toBeCloseTo(step0Val, 6); // 第 0 步的权重，不是第 1 步的
+  await t.reset();
+  expect(tf.memory().numTensors).toBe(fresh); // 第 0 步权重的副本已释放
+});
+
+test('microBatch（CPU）：写诗时点暂停，第 1 步不训练，第 0 步的验证 loss 照样算完', async () => {
+  const t: Trainer = make({ microBatch: 4, onMilestoneStart: () => void t.pause() });
+  t.start();
+  await vi.waitFor(() => expect(t.state).toBe('paused'));
+  await t.pause();
+  expect(t.stats().step).toBe(0);
+  expect(t.valHistory.map((v) => v.step)).toEqual([0]);
+  t.start();
+  await untilStep(2);
+  await t.pause();
+  expect(t.valHistory.map((v) => v.step)).toEqual([0]); // 继续时不重做第 0 步的里程碑
 });
 
 test('microBatch：一步算到一半点暂停，放弃这一步（权重不变、不留张量），之后照常继续', async () => {
