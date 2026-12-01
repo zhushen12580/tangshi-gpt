@@ -37,7 +37,8 @@ function expectReadable(t: Timeline) {
 
 /**
  * review 发现 F-b4ea32f7f59f 的 trace：真实 trace 的副本，第 50–250 步的样本换成数据集里第一首含「月」「秋风」「江」「花」「酒」的诗，
- * 第 1500 步的样本是训练集原文，验证 loss 最低点挪到第 1050 步（5.3）。意象全齐、多了背诗句，字幕按每秒 7.5 字排是 90.1 秒
+ * 第 1500 步的样本是训练集原文，验证 loss 最低点挪到第 1050 步（5.3）。意象全齐、多了背诗句，字幕按每秒 7.5 字排是 90.1 秒。
+ * 重录的 trace 里第 1050 步之后可能更早就有训练集原文，最低点也可能低于 5.3，夹具要照样合法（verify 发现 F-58cdb11b87e4）
  */
 function longestTrace(): Trace {
   const poems: string[] = JSON.parse(readFileSync('public/data/poems.json', 'utf8')).poems;
@@ -48,8 +49,9 @@ function longestTrace(): Trace {
     samples[i + 1] = { ...samples[i + 1], text, inTrain: inTrain(text) };
   });
   samples[30] = { ...samples[30], text: poems[1], inTrain: true };
-  const val = trace.val.map((v) => (v.step === 1050 ? { ...v, loss: 5.3 } : v));
-  samples[21] = { ...samples[21], val: 5.3 };
+  const low = Math.min(5.3, ...trace.val.map((v) => v.loss));
+  const val = trace.val.map((v) => (v.step === 1050 ? { ...v, loss: low } : v));
+  samples[21] = { ...samples[21], val: low };
   return { ...trace, samples, val, best: val[21] };
 }
 
@@ -69,7 +71,8 @@ describe('buildTimeline', () => {
     expect(traceErrors(long)).toEqual([]);
     const t = buildTimeline(long);
     expect(scene('loss 下降', t)).toContain('月、秋风、江、花、酒开始出现');
-    expect(scene('训练 loss 与验证 loss', t)).toContain('第 1500 步写出的那首，就是训练集里的原文。');
+    const copy = long.samples.find((s) => s.step > long.best.step && s.inTrain)!; // 至少有第 1500 步
+    expect(scene('训练 loss 与验证 loss', t)).toContain(`第 ${copy.step} 步写出的那首，就是训练集里的原文。`);
     expectReadable(t);
   });
 
