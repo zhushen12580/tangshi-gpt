@@ -125,7 +125,7 @@ npm run test:e2e
 - `npm test` runs the Vitest unit tests in Node, including the dataset checks.
 - `npm run test:coverage` checks ≥ 80% line coverage of the core modules.
 - `npx playwright install chromium` is only needed once.
-- `npm run test:e2e` builds the app, serves it at http://localhost:4173/tangshi-gpt/ and runs the Playwright tests in Chromium. Port 4173 must be free. Training runs on software WebGL. The full run of 42 tests took about 24 minutes on the development machine.
+- `npm run test:e2e` builds the app, serves it at http://localhost:4173/tangshi-gpt/ and runs the Playwright tests in Chromium. Port 4173 must be free. Training runs on software WebGL. The full run of 46 tests took about 21 minutes on the development machine.
 
 ## Build and deploy
 
