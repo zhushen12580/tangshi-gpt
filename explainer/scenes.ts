@@ -11,7 +11,10 @@ const PAPER = '#f5efe0'; // 宣纸
 const INK = '#1f1a17'; // 墨
 const CINNABAR = '#c0392b'; // 朱砂
 const FAINT = 'rgba(31, 26, 23, 0.3)';
-const CAPTION = { size: 36, lineHeight: 50, lastLine: 672, maxWidth: 1120 }; // 字幕在画面下方，画面内容都在 y < 585
+// 字幕在画面最上方（最多两行，到 y≈120）：播放器的原生控件和渐变盖住视频底部约 111 CSS 像素，
+// 手机上（视频高约 170 像素）暂停时只有上面三分之一看得清（review 发现 F-4f80254133b5）
+const CAPTION = { size: 36, lineHeight: 50, firstLine: 50, maxWidth: 1120 };
+const CONTENT_SHIFT = 60; // 各分镜按 y 88–600 画，整体下移到字幕下面
 const NO_LINE_START = '，。、；：）」”！？'; // 这些标点不放在行首
 const TOKEN = /[（「“]*(?:[A-Za-z0-9.%<>/_-]+|.)/gu; // 折行的最小单位：数字、英文和网址不拆开，开括号跟着后面的字
 
@@ -304,15 +307,18 @@ export function drawFrame(g: G, t: Trace, tl: Timeline, time: number): void {
   g.globalAlpha = between(time, s.start - TRANSITION, s.start);
   if (s.id > 0 && s.id < tl.scenes.length - 1) {
     const index = `${s.id} / ${tl.scenes.length - 2}`;
-    text(g, index, 64, 56, 28, CINNABAR);
-    text(g, s.name, 64 + g.measureText(index).width + 20, 56, 28);
+    text(g, index, 64, HEIGHT - 32, 28, CINNABAR);
+    text(g, s.name, 64 + g.measureText(index).width + 20, HEIGHT - 32, 28);
   }
+  g.save();
+  g.translate(0, CONTENT_SHIFT);
   SCENES[s.id](g, t, s, time);
+  g.restore();
   const caption = s.captions.find((c) => time >= c.start && time < c.end);
   if (caption) {
     g.font = `${CAPTION.size}px ${FONT}`;
     const lines = balancedWrap(g, caption.text, CAPTION.maxWidth);
-    lines.forEach((line, i) => text(g, line, WIDTH / 2, CAPTION.lastLine - (lines.length - 1 - i) * CAPTION.lineHeight, CAPTION.size, INK, 'center'));
+    lines.forEach((line, i) => text(g, line, WIDTH / 2, CAPTION.firstLine + i * CAPTION.lineHeight, CAPTION.size, INK, 'center'));
   }
   g.restore();
 }

@@ -87,6 +87,14 @@ describe('buildTimeline', () => {
     expect(scene('片头')).toContain('1500 步');
   });
 
+  test('片头第 1 秒和第 4.5 秒是两条不同的字幕（e2e 用这两帧找字幕在哪几行）', () => {
+    const [a, b] = tl.scenes[0].captions;
+    expect(a.start).toBeLessThanOrEqual(1);
+    expect(a.end).toBeGreaterThan(1);
+    expect(b.start).toBeLessThanOrEqual(4.5);
+    expect(b.end).toBeGreaterThan(4.5);
+  });
+
   test('对答案：「河」在第 0 步和最好模型下的概率与扣分', () => {
     const { step0, best } = trace.guess;
     const text = scene('对答案、扣分');
