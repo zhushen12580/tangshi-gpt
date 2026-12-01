@@ -1,5 +1,23 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { num, openApp, waitForStep, waitReady } from './helpers';
+
+/** 存储里的存档身份和步数；整份存档约 13 MB，不传回 Node */
+function latest(p: Page): Promise<{ id?: string; savedAt: number; step: number } | null> {
+  return p.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('tangshi-gpt', 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const get = db.transaction('checkpoints', 'readonly').objectStore('checkpoints').get('latest');
+      get.onerror = () => { db.close(); reject(get.error); };
+      get.onsuccess = () => {
+        db.close();
+        const c = get.result;
+        resolve(c ? { id: c.id, savedAt: c.savedAt, step: c.step } : null);
+      };
+    };
+  }));
+}
 
 test('保存、刷新、载入、继续', async ({ page }) => {
   await openApp(page, '?backend=webgl');
@@ -179,4 +197,32 @@ test('两个标签页在同一毫秒保存，确认删除旧档时保留新档',
   await page.reload();
   await waitReady(page);
   await expect(status).toHaveText(/^发现存档：第 0 步/);
+});
+
+test('补删时另一个标签页在同一毫秒存了新档：新档留着，刷新后能载入', async ({ page, context }) => {
+  await context.addInitScript(() => { Date.now = () => 123; });
+  await openApp(page, '?backend=webgl');
+  await waitReady(page);
+  const status = page.getByTestId('save-status');
+  await page.getByTestId('save').click();
+  await expect(status).toHaveText('已保存：第 0 步', { timeout: 60_000 });
+  const old = (await latest(page))!;
+
+  // B 要在写删除记号之前打开，不然它启动时就会自己去补删
+  const other = await context.newPage();
+  await openApp(other, '?backend=webgl');
+  await waitReady(other);
+  // 确认删除了旧档但没删完：记号还在（身份规则和 src/checkpoint.ts 一致）
+  await page.evaluate(marker => localStorage.setItem('tangshi-gpt:deleted', marker), old.id ?? String(old.savedAt));
+  await other.getByTestId('save').click();
+  await expect(other.getByTestId('save-status')).toHaveText('已保存：第 0 步', { timeout: 60_000 });
+  const fresh = (await latest(other))!;
+  expect(fresh.savedAt).toBe(123);
+  await other.close();
+
+  await page.reload();
+  await waitReady(page);
+  await expect(status).toHaveText(/^发现存档：第 0 步/);
+  await expect(page.getByTestId('load')).toBeEnabled();
+  expect(await latest(page)).toEqual(fresh);
 });
