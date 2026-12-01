@@ -125,7 +125,7 @@ npm run test:e2e
 - `npm test`：在 Node 里跑 Vitest 单元测试，包括数据集校验。
 - `npm run test:coverage`：检查核心模块的行覆盖率 ≥ 80%。
 - `npx playwright install chromium`：只需执行一次。
-- `npm run test:e2e`：先构建，再在 http://localhost:4173/tangshi-gpt/ 上用 Chromium 跑 Playwright 测试，需要 4173 端口空闲。训练走的是软件 WebGL，开发机上跑完 46 个用例约需 21 分钟。
+- `npm run test:e2e`：先构建，再在 http://localhost:4173/tangshi-gpt/ 上用 Chromium 跑 Playwright 测试，需要 4173 端口空闲。训练走的是软件 WebGL，开发机上跑完 48 个用例约需 21 分钟。
 
 ## 构建与部署
 
