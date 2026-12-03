@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { num, openApp, waitReady, READY_WITHIN } from './helpers';
+import { num, openApp, waitReady, READY_RETRIES, READY_WITHIN } from './helpers';
 
 test('没有 WebGPU 时降级到 WebGL', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { get: () => undefined }));
@@ -16,18 +16,22 @@ const BAD_RESPONSES = [
   { name: '空数据集', fulfill: { json: { poems: [] } } },
 ];
 
-for (const { name, fulfill } of BAD_RESPONSES) test(`数据集加载失败时可以重试（${name}）`, async ({ page }) => {
-  await page.route('**/data/poems.json', (r) => r.fulfill(fulfill));
-  await openApp(page, '?backend=webgl');
-  await expect(page.getByTestId('data-error')).toContainText('数据集加载失败');
-  const retry = page.getByTestId('retry');
-  await expect(retry).toHaveText('重试');
-  await expect(page.getByTestId('start-toggle')).toBeDisabled();
+test.describe('10 秒内可用', () => {
+  test.describe.configure({ retries: READY_RETRIES });
 
-  await page.unroute('**/data/poems.json');
-  await retry.click();
-  await waitReady(page, READY_WITHIN);
-  await expect(page.getByTestId('data-error')).toBeHidden();
+  for (const { name, fulfill } of BAD_RESPONSES) test(`数据集加载失败时可以重试（${name}）`, async ({ page }) => {
+    await page.route('**/data/poems.json', (r) => r.fulfill(fulfill));
+    await openApp(page, '?backend=webgl');
+    await expect(page.getByTestId('data-error')).toContainText('数据集加载失败');
+    const retry = page.getByTestId('retry');
+    await expect(retry).toHaveText('重试');
+    await expect(page.getByTestId('start-toggle')).toBeDisabled();
+
+    await page.unroute('**/data/poems.json');
+    await retry.click();
+    await waitReady(page, READY_WITHIN);
+    await expect(page.getByTestId('data-error')).toBeHidden();
+  });
 });
 
 test('未知后端按自动模式选择并提示', async ({ page }) => {

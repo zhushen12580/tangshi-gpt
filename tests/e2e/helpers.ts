@@ -8,6 +8,13 @@ export async function openApp(page: Page, query = ''): Promise<void> {
 export const READY_WITHIN = 10_000;
 
 /**
+ * 断言 READY_WITHIN 的用例超时后重新量，最多再量 2 次。10 秒是挂钟时间：同一台机器上别的浏览器在训练时，
+ * 这个浏览器偶尔整个卡住七八秒（连页面本身都要 7 秒才加载完），单次测量会超时（release 定向复查）。
+ * 启动真的变慢时每次都超时，照样失败；重新量过的用例在报告里标为 flaky
+ */
+export const READY_RETRIES = 2;
+
+/**
  * 等「开始训练」可用。别的用例里就绪只是前提，默认给 60 秒：同一台机器上还有别的浏览器在跑时，
  * 页面偶尔要十几秒才开始执行脚本，10 秒的上限会让测存档等功能的用例误报（release 发现 F-a9817b642d42）
  */

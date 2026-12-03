@@ -1,24 +1,28 @@
 import { expect, test, type Page } from '@playwright/test';
-import { holdDataset, num, openApp, waitForStep, waitHeatmap, waitReady, READY_WITHIN } from './helpers';
+import { holdDataset, num, openApp, waitForStep, waitHeatmap, waitReady, READY_RETRIES, READY_WITHIN } from './helpers';
 
-test('加载状态与页头', async ({ page }) => {
-  // 扣住数据，才能看到加载中的状态
-  const release = await holdDataset(page);
-  await openApp(page, '?backend=webgl');
+test.describe('10 秒内可用', () => {
+  test.describe.configure({ retries: READY_RETRIES });
 
-  const btn = page.getByTestId('start-toggle');
-  await expect(btn).toBeDisabled();
-  await expect(btn).toHaveText('正在准备…');
+  test('加载状态与页头', async ({ page }) => {
+    // 扣住数据，才能看到加载中的状态
+    const release = await holdDataset(page);
+    await openApp(page, '?backend=webgl');
 
-  release();
-  await waitReady(page, READY_WITHIN);
+    const btn = page.getByTestId('start-toggle');
+    await expect(btn).toBeDisabled();
+    await expect(btn).toHaveText('正在准备…');
 
-  const info = (await page.getByTestId('dataset-info').textContent()) ?? '';
-  const m = info.match(/^数据集：(\d+) 首五言绝句 · 字表 (\d+) 字 · 来自 chinese-poetry（MIT）$/);
-  expect(m, info).not.toBeNull();
-  const [count, vocabSize] = [Number(m![1]), Number(m![2])];
-  expect(count).toBeGreaterThanOrEqual(3000);
-  expect(Math.abs((await num(page, 'loss-baseline')) - Math.log(vocabSize))).toBeLessThan(0.001);
+    release();
+    await waitReady(page, READY_WITHIN);
+
+    const info = (await page.getByTestId('dataset-info').textContent()) ?? '';
+    const m = info.match(/^数据集：(\d+) 首五言绝句 · 字表 (\d+) 字 · 来自 chinese-poetry（MIT）$/);
+    expect(m, info).not.toBeNull();
+    const [count, vocabSize] = [Number(m![1]), Number(m![2])];
+    expect(count).toBeGreaterThanOrEqual(3000);
+    expect(Math.abs((await num(page, 'loss-baseline')) - Math.log(vocabSize))).toBeLessThan(0.001);
+  });
 });
 
 test('「开始训练」不等第一张热力图', async ({ page }) => {
