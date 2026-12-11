@@ -193,16 +193,22 @@ CHINESE_POETRY_BASE='https://cdn.jsdelivr.net/gh/chinese-poetry/chinese-poetry@b
 
 ## 重新生成原理视频
 
-生成带旁白的 MP4 需要 Windows，并已安装简体中文（zh-CN）语音。
+视频是 `explainer/video/` 里的一个 [HyperFrames](https://github.com/heygen-com/hyperframes) 项目，每个分镜一个 HTML 文件，用 GSAP 做动画。旁白用 Kokoro-82M v1.1-zh 在本地合成，每条字幕在屏幕上停留的时间跟着它的旁白走。
 
-需要一台支持 WebGPU 或 WebGL 硬件加速的机器。如果尚未安装 Chromium，先运行 `npx playwright install chromium`。按顺序执行以下两条命令。
+需要 FFmpeg，以及装好依赖的 Python 3.10+（`pip install -r scripts/explainer-requirements.txt`）。录制训练记录需要一台支持 WebGPU 或 WebGL 硬件加速的机器。如果尚未安装 Chromium，先运行 `npx playwright install chromium`。按顺序执行以下两条命令。
 
 ```sh
 npm run build:explainer-trace
 npm run build:explainer-video
 ```
 
-第一条命令录制一次 1500 步的真实训练，写入 `explainer/trace.json`。第二条命令生成 `public/explainer.mp4` 和 `public/explainer.txt`。视频里的数字全部来自训练记录和代码。两条命令都在本地运行，CI 不执行。
+第一条命令录制一次 1500 步的真实训练，写入 `explainer/trace.json`。第二条命令合成旁白，用 HyperFrames 渲染出 `public/explainer.mp4`，并写出 `public/explainer.txt`。它还会把每条旁白的念法和时长写进 `explainer/voice.json`，单测用这个文件核对时间线。第一次运行会把语音模型（约 380 MB）和两款 OFL 字体下载到 `explainer/video/.cache/`。视频里的数字全部来自训练记录和代码。两条命令都在本地运行，CI 不执行。
+
+`npm run build:explainer-video -- --prepare` 准备好项目后就停下，不渲染。之后可以在 `explainer/video/` 里用 `npx hyperframes@0.10.33 preview` 预览或修改各个分镜。以下环境变量都是可选的：
+
+- `EXPLAINER_PYTHON`：指定 Python 解释器。
+- `EXPLAINER_VOICE`：换一个 Kokoro 音色，默认是 `zf_001`。
+- `HYPERFRAMES_BROWSER_PATH`：用本机已装的 Chrome 渲染，不用 HyperFrames 自己下载的。
 
 ## 拿来上课
 

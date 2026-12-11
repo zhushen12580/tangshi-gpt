@@ -1,0 +1,182 @@
+<template>
+  <!-- 微调参数：一片短线代表全部参数（示意），每一步都朝「猜对」的方向转一点；左边是每步的 64 首诗，右边是步数 -->
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    #p-stage {
+      position: absolute;
+      inset: 0;
+    }
+    #p-count {
+      position: absolute;
+      left: 640px;
+      top: 236px;
+      font-size: 38px;
+      color: var(--ink-2);
+      white-space: nowrap;
+    }
+    #p-count b {
+      font-size: 84px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-right: 12px;
+    }
+    #p-field {
+      position: absolute;
+      left: 640px;
+      top: 370px;
+    }
+    #p-note {
+      position: absolute;
+      left: 640px;
+      top: 944px;
+      font-size: 28px;
+      color: var(--ink-2);
+    }
+    #p-arrow {
+      position: absolute;
+      left: 1530px;
+      top: 560px;
+      width: 250px;
+      height: 200px;
+      overflow: visible;
+    }
+    #p-steps {
+      position: absolute;
+      left: 1510px;
+      top: 340px;
+      font-size: 38px;
+      color: var(--ink-2);
+      white-space: nowrap;
+    }
+    #p-steps b {
+      display: inline-block;
+      min-width: 2.4em;
+      margin: 0 10px;
+      text-align: right;
+      font-size: 84px;
+      font-weight: 600;
+      color: var(--cinnabar);
+    }
+    #p-batch {
+      position: absolute;
+      left: 170px;
+      top: 470px;
+      width: 400px;
+    }
+    #p-batch-label {
+      font-size: 38px;
+      color: var(--ink-2);
+      margin-bottom: 26px;
+    }
+    #p-batch-label b {
+      font-size: 64px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    #p-slips {
+      position: relative;
+      height: 380px;
+    }
+    #p-slips .slip {
+      width: 40px;
+      height: 40px;
+    }
+    #p-flow {
+      position: absolute;
+      left: 560px;
+      top: 640px;
+      width: 70px;
+      height: 40px;
+      overflow: visible;
+    }
+  </style>
+  <div id="root" data-composition-id="params" data-width="1920" data-height="1080">
+    <div id="p-stage">
+      <div id="p-count" class="num"><b id="p-count-v">0</b>个参数</div>
+      <canvas id="p-field" width="840" height="560"></canvas>
+      <div id="p-note"></div>
+      <svg id="p-arrow" viewBox="0 0 250 200">
+        <text x="125" y="58" text-anchor="middle" font-size="58" fill="#c0392b" font-family="WenKai">猜对</text>
+        <path id="p-arrow-line" d="M10 110 H226" stroke="#c0392b" stroke-width="6" stroke-linecap="round" fill="none" pathLength="1" stroke-dasharray="1" />
+        <path id="p-arrow-head" d="M206 92 L238 110 L206 128 Z" fill="#c0392b" />
+      </svg>
+      <div id="p-steps" class="num">第<b id="p-steps-v">0</b>步</div>
+      <div id="p-batch">
+        <div id="p-batch-label">每步 <b id="p-batch-n"></b> 首诗</div>
+        <div id="p-slips"></div>
+      </div>
+      <svg id="p-flow" viewBox="0 0 70 40"><path d="M4 20 H58 M46 8 L62 20 L46 32" stroke="rgba(31,26,23,0.62)" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const { D, el, host, rng, exit, count, thousands } = EX;
+      const H = host('params');
+      const tl = gsap.timeline({ paused: true });
+
+      // 参数场（示意）：COLS × ROWS 根短线，起始角度随机，目标角度都在「向右」附近
+      const COLS = 56;
+      const ROWS = 30;
+      const N = COLS * ROWS;
+      const rand = rng(20261211);
+      const needles = Array.from({ length: N }, (_, i) => ({
+        x: 8 + (i % COLS) * 14.85,
+        y: 9 + Math.floor(i / COLS) * 18.6,
+        from: (rand() - 0.5) * Math.PI * 1.6,
+        to: (rand() - 0.5) * 0.6,
+        nudge: 0.06 + rand() * 0.08,
+      }));
+      document.getElementById('p-note').textContent = `示意：每根短线代表约 ${Math.round(D.meta.params / N / 10) * 10} 个参数`;
+      const g = document.getElementById('p-field').getContext('2d');
+      const state = { reveal: 0, wave: -0.2, align: 0 };
+      function draw() {
+        g.clearRect(0, 0, 840, 560);
+        g.lineCap = 'round';
+        g.lineWidth = 2.4;
+        for (const n of needles) {
+          const shown = Math.min(1, Math.max(0, (state.reveal * 1.3 - n.x / 840) * 6));
+          if (shown <= 0) continue;
+          const passed = Math.min(1, Math.max(0, (state.wave * 840 - n.x) / 60));
+          const near = Math.max(0, 1 - Math.abs(state.wave * 840 - n.x) / 40);
+          const a = n.from + (n.to - n.from) * (n.nudge * passed + (1 - n.nudge) * state.align);
+          const [dx, dy] = [Math.cos(a) * 6, Math.sin(a) * 6];
+          g.strokeStyle = near > 0 ? `rgba(192,57,43,${0.5 + near * 0.5})` : `rgba(31,26,23,${0.78 * shown})`;
+          g.beginPath();
+          g.moveTo(n.x - dx, n.y - dy);
+          g.lineTo(n.x + dx, n.y + dy);
+          g.stroke();
+        }
+      }
+      draw();
+
+      // 入场：短线从左往右显出来；第一条字幕念到参数量时数字滚上去，念到「挪一点」时一道波扫过，每根都转一点
+      tl.fromTo(state, { reveal: 0 }, { reveal: 1, duration: 0.9, ease: 'power2.out', onUpdate: draw }, 0.25);
+      tl.fromTo('#p-count', { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3 }, H.say(3, 0, 0.12));
+      count(tl, document.getElementById('p-count-v'), 0, D.meta.params, H.say(3, 0, 0.14), 1.4, thousands);
+      tl.fromTo('#p-note', { opacity: 0 }, { opacity: 1, duration: 0.4 }, H.say(3, 0, 0.3));
+      const nudge = H.say(3, 0, 0.62);
+      tl.fromTo('#p-arrow text', { opacity: 0 }, { opacity: 1, duration: 0.3 }, nudge - 0.3);
+      tl.fromTo('#p-arrow-line', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.45, ease: 'power3.out' }, nudge - 0.25);
+      tl.fromTo('#p-arrow-head', { opacity: 0 }, { opacity: 1, duration: 0.15 }, nudge + 0.1);
+      tl.fromTo(state, { wave: -0.1 }, { wave: 1.15, duration: 1.3, ease: 'power1.inOut', onUpdate: draw, immediateRender: false }, nudge);
+
+      // 第二条字幕：64 首诗一批，步数滚到 1500，短线越来越整齐
+      document.getElementById('p-batch-n').textContent = D.meta.batch;
+      const slips = Array.from({ length: D.meta.batch }, (_, i) => el('div', { class: 'slip', style: `left:${(i % 8) * 48}px;top:${Math.floor(i / 8) * 48}px` }, document.getElementById('p-slips')));
+      const c2 = H.cap(3, 1);
+      tl.fromTo('#p-batch-label', { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3 }, c2 + 0.05);
+      tl.fromTo(slips, { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.3, ease: 'back.out(2)', stagger: { each: 0.008, from: 'random' } }, c2 + 0.1);
+      tl.fromTo('#p-flow', { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.35, ease: 'power3.out' }, c2 + 0.5);
+      const run = H.say(3, 1, 0.45);
+      tl.fromTo('#p-steps', { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3 }, run - 0.4);
+      tl.fromTo(state, { align: 0 }, { align: 1, duration: 2.0, ease: 'power2.out', onUpdate: draw, immediateRender: false }, run);
+      count(tl, document.getElementById('p-steps-v'), 0, D.meta.steps, run, 2.0, (v) => String(Math.round(v)));
+
+      exit(tl, '#p-stage', H.end(3), 0.3);
+      window.__timelines['params'] = tl;
+    })();
+  </script>
+</template>

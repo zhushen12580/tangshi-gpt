@@ -1,0 +1,177 @@
+<template>
+  <!-- 温度：第 1 个字的前 8 个候选和「其余」。温度计从低温升到高温，条形从集中变平，「其余」变成大头 -->
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    #m-stage {
+      position: absolute;
+      inset: 0;
+    }
+    #m-gauge {
+      position: absolute;
+      left: 170px;
+      top: 250px;
+      width: 360px;
+      height: 760px;
+      overflow: visible;
+    }
+    #m-temp {
+      position: absolute;
+      left: 170px;
+      top: 250px;
+      font-size: 40px;
+      color: var(--ink-2);
+      white-space: nowrap;
+    }
+    #m-temp b {
+      font-size: 92px;
+      font-weight: 600;
+      color: var(--cinnabar);
+      margin-left: 14px;
+    }
+    #m-head {
+      position: absolute;
+      left: 660px;
+      top: 270px;
+      font-size: 32px;
+      color: var(--ink-2);
+    }
+    .m-row {
+      position: absolute;
+      left: 660px;
+      width: 1160px;
+      height: 60px;
+    }
+    .m-row .c {
+      position: absolute;
+      left: 0;
+      width: 80px;
+      top: 4px;
+      text-align: center;
+      font-size: 50px;
+      line-height: 1;
+    }
+    .m-row .rest {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 34px;
+      top: 10px;
+      color: var(--ink-2);
+    }
+    .m-row .bar {
+      position: absolute;
+      left: 100px;
+      top: 15px;
+      height: 30px;
+      width: 900px;
+      background: var(--ink);
+      transform-origin: 0 50%;
+    }
+    .m-row .v {
+      position: absolute;
+      top: 8px;
+      font-size: 34px;
+      white-space: nowrap;
+    }
+    #m-bracket {
+      position: absolute;
+      left: 600px;
+      top: 352px;
+      width: 50px;
+      height: 196px;
+      overflow: visible;
+    }
+    #m-note-safe,
+    #m-note-cold {
+      position: absolute;
+      font-size: 40px;
+      color: var(--cinnabar);
+      white-space: nowrap;
+    }
+    #m-note-safe {
+      left: 520px;
+      top: 424px;
+    }
+    #m-note-cold {
+      left: 760px;
+      top: 912px;
+    }
+  </style>
+  <div id="root" data-composition-id="temperature" data-width="1920" data-height="1080">
+    <div id="m-stage">
+      <svg id="m-gauge" viewBox="0 0 360 760"></svg>
+      <div id="m-temp" class="num">温度<b id="m-temp-v"></b></div>
+      <div id="m-head">第 1 个字的候选：前 8 名和其余所有字</div>
+      <div id="m-rows"></div>
+      <svg id="m-bracket" viewBox="0 0 50 196"><path d="M44 4 H20 V192 H44" stroke="#c0392b" stroke-width="4" fill="none" /></svg>
+      <div id="m-note-safe" class="wk">最稳</div>
+      <div id="m-note-cold" class="wk">冷门字</div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const { D, el, host, exit, count } = EX;
+      const H = host('temperature');
+      const tl = gsap.timeline({ paused: true });
+      const [low, high] = D.temperature;
+
+      // 温度计：0–2，管子里的朱砂柱高度跟着温度
+      const svg = document.getElementById('m-gauge');
+      const [TX, TTOP, TBOT] = [120, 220, 640];
+      const ty = (t) => TBOT - (t / 2) * (TBOT - TTOP);
+      el('rect', { x: TX - 22, y: TTOP - 20, width: 44, height: TBOT - TTOP + 40, rx: 22, fill: 'none', stroke: '#1f1a17', 'stroke-width': 3 }, svg);
+      el('circle', { cx: TX, cy: TBOT + 52, r: 44, fill: '#c0392b' }, svg);
+      const fill = el('rect', { x: TX - 12, width: 24, rx: 12, fill: '#c0392b' }, svg);
+      [0.5, 1, 1.5, 2].forEach((t) => {
+        el('line', { x1: TX + 28, x2: TX + 46, y1: ty(t), y2: ty(t), stroke: '#1f1a17', 'stroke-width': 2.5 }, svg);
+        el('text', { x: TX + 58, y: ty(t) + 9, 'font-size': 28, fill: 'rgba(31,26,23,0.62)', 'font-family': 'Noto Serif SC' }, svg, `${t}`);
+      });
+      const gauge = { t: 0 };
+      const setFill = () => { fill.setAttribute('y', ty(gauge.t)); fill.setAttribute('height', TBOT + 30 - ty(gauge.t)); };
+      setFill();
+
+      // 条形：两组温度下同一批字（温度不改变排名），「其余」在最后一行
+      const rows = [...low.top.map((c, i) => ({ char: c.char, a: c, b: high.top[i] })), { rest: true, a: { p: low.rest, shown: low.restShown }, b: { p: high.rest, shown: high.restShown } }]
+        .map((r, i) => {
+          const row = el('div', { class: 'm-row', style: `top:${340 + i * 62 + (r.rest ? 16 : 0)}px` }, document.getElementById('m-rows'));
+          el('div', { class: r.rest ? 'c rest' : 'c wk' }, row, r.rest ? '其余' : r.char);
+          const bar = el('div', { class: 'bar', style: r.rest ? 'background:rgba(31,26,23,0.3)' : i >= 3 ? 'background:rgba(31,26,23,0.55)' : '' }, row);
+          const at = (p) => `left:${100 + Math.max(3, p * 900) + 18}px`; // 数值跟在条的末端
+          const va = el('div', { class: 'v num', style: at(r.a.p) }, row, r.a.shown);
+          const vb = el('div', { class: 'v num', style: `${at(r.b.p)};opacity:0` }, row, r.b.shown);
+          return { ...r, row, bar, va, vb };
+        });
+
+      tl.fromTo('#m-gauge', { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.5, ease: 'power3.out' }, 0.3);
+      tl.fromTo('#m-head', { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3 }, 0.5);
+      rows.forEach((r, i) => {
+        tl.fromTo(r.row, { opacity: 0 }, { opacity: 1, duration: 0.25 }, H.say(6, 0, 0.12) + i * 0.05);
+        tl.fromTo(r.bar, { scaleX: 0 }, { scaleX: r.a.p, duration: 0.7, ease: 'power3.out' }, H.say(6, 0, 0.15) + i * 0.05);
+      });
+      const tempAt = H.say(6, 0, 0.45);
+      tl.fromTo('#m-temp', { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3 }, tempAt);
+      tl.fromTo(gauge, { t: 0 }, { t: low.temperature, duration: 0.6, ease: 'power3.out', onUpdate: setFill }, tempAt);
+      const temp = document.getElementById('m-temp-v');
+      temp.textContent = String(low.temperature);
+
+      // 第二条字幕：先指出低温只挑最稳的几个；念到高温时温度计升上去，条形变平，「其余」成了大头
+      tl.fromTo(['#m-bracket', '#m-note-safe'], { opacity: 0 }, { opacity: 1, duration: 0.3 }, H.say(6, 1, 0.18));
+      const heat = H.say(6, 1, 0.5);
+      tl.fromTo(['#m-bracket', '#m-note-safe'], { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, heat - 0.1);
+      tl.fromTo(gauge, { t: low.temperature }, { t: high.temperature, duration: 0.9, ease: 'power2.inOut', onUpdate: setFill, immediateRender: false }, heat);
+      count(tl, temp, low.temperature, high.temperature, heat, 0.9, (v) => v.toFixed(1));
+      rows.forEach((r, i) => {
+        tl.fromTo(r.bar, { scaleX: r.a.p }, { scaleX: r.b.p, duration: 0.9, ease: 'power2.inOut', immediateRender: false }, heat + i * 0.02);
+        tl.fromTo(r.va, { opacity: 1 }, { opacity: 0, duration: 0.2, immediateRender: false }, heat);
+        tl.fromTo(r.vb, { opacity: 0 }, { opacity: 1, duration: 0.3, immediateRender: false }, heat + 0.75);
+      });
+      const rest = rows.at(-1);
+      tl.fromTo(rest.bar, { backgroundColor: 'rgba(31,26,23,0.3)' }, { backgroundColor: '#c0392b', duration: 0.4, immediateRender: false }, H.say(6, 1, 0.78));
+      tl.fromTo('#m-note-cold', { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3 }, H.say(6, 1, 0.8));
+
+      exit(tl, '#m-stage', H.end(6), 0.3);
+      window.__timelines['temperature'] = tl;
+    })();
+  </script>
+</template>

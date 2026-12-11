@@ -193,16 +193,22 @@ Afterwards `git status --porcelain public/data` should print nothing. Source and
 
 ## Regenerating the explainer video
 
-Rendering the narrated MP4 requires Windows with a Simplified Chinese (zh-CN) text-to-speech voice installed.
+The video is a [HyperFrames](https://github.com/heygen-com/hyperframes) project in `explainer/video/`, with one HTML composition per scene animated with GSAP. The narration is synthesized locally with Kokoro-82M v1.1-zh, and each caption stays on screen for as long as its narration takes.
 
-Use a machine with WebGPU or WebGL hardware acceleration and install Chromium with `npx playwright install chromium` if needed. Run these commands in order:
+You need FFmpeg, and Python 3.10+ with `pip install -r scripts/explainer-requirements.txt`. Recording the trace needs a machine with WebGPU or WebGL hardware acceleration. Install Chromium with `npx playwright install chromium` if needed. Run these commands in order:
 
 ```sh
 npm run build:explainer-trace
 npm run build:explainer-video
 ```
 
-The first command records a real 1500-step training run to `explainer/trace.json`. The second generates `public/explainer.mp4` and `public/explainer.txt`. All figures in the video come from the trace and the code. Both commands run locally, outside CI.
+The first command records a real 1500-step training run to `explainer/trace.json`. The second synthesizes the narration, renders `public/explainer.mp4` with HyperFrames and writes `public/explainer.txt`. It also writes each narration line's text and length to `explainer/voice.json`, which the unit tests use to check the timing. The first run downloads the voice model (about 380 MB) and two OFL fonts into `explainer/video/.cache/`. All figures in the video come from the trace and the code. Both commands run locally, outside CI.
+
+`npm run build:explainer-video -- --prepare` stops before rendering. You can then preview or edit the scenes with `npx hyperframes@0.10.33 preview` in `explainer/video/`. These environment variables are optional:
+
+- `EXPLAINER_PYTHON` picks the Python interpreter.
+- `EXPLAINER_VOICE` picks another Kokoro voice. The default is `zf_001`.
+- `HYPERFRAMES_BROWSER_PATH` renders with an installed Chrome instead of the one HyperFrames downloads.
 
 ## Teaching with it
 

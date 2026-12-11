@@ -1,0 +1,157 @@
+<template>
+  <!-- 注意力：《登鹳雀楼》前 11 个记号，从「海」往回连到前面每个字；线的粗细和深浅是选中那个头的真实权重 -->
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    #n-stage {
+      position: absolute;
+      inset: 0;
+    }
+    #n-head {
+      position: absolute;
+      left: 200px;
+      top: 250px;
+      font-size: 36px;
+      color: var(--ink-2);
+      white-space: nowrap;
+    }
+    #n-head b {
+      font-family: 'WenKai', serif;
+      font-weight: 500;
+      font-size: 56px;
+      color: var(--ink);
+      margin-right: 22px;
+    }
+    #n-arcs {
+      position: absolute;
+      inset: 0;
+      overflow: visible;
+    }
+    .n-tok {
+      position: absolute;
+      top: 700px;
+      width: 132px;
+      text-align: center;
+      font-size: 104px;
+      line-height: 1;
+    }
+    .n-tok.s {
+      font-family: 'Noto Serif SC', serif;
+      font-size: 34px;
+      top: 734px;
+    }
+    .n-tok.s span {
+      border: 2px solid var(--ink-2);
+      color: var(--ink-2);
+      padding: 4px 10px;
+    }
+    .n-w {
+      position: absolute;
+      top: 838px;
+      width: 132px;
+      text-align: center;
+      font-size: 30px;
+      color: var(--ink-2);
+    }
+    #n-ask {
+      position: absolute;
+      top: 694px;
+      width: 120px;
+      height: 120px;
+      border: 4px solid var(--cinnabar);
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      color: var(--cinnabar);
+      font-size: 64px;
+    }
+    #n-ask-label {
+      position: absolute;
+      top: 838px;
+      width: 132px;
+      text-align: center;
+      font-size: 28px;
+      color: var(--cinnabar);
+    }
+    #n-under {
+      position: absolute;
+      top: 818px;
+      width: 96px;
+      height: 6px;
+      background: var(--cinnabar);
+      transform-origin: 50% 50%;
+    }
+    #n-peak {
+      position: absolute;
+      font-size: 44px;
+      font-weight: 600;
+      color: var(--cinnabar);
+    }
+  </style>
+  <div id="root" data-composition-id="attention" data-width="1920" data-height="1080">
+    <div id="n-stage">
+      <div id="n-head"></div>
+      <svg id="n-arcs" viewBox="0 0 1920 1080"></svg>
+      <div id="n-tokens"></div>
+      <div id="n-under"></div>
+      <div id="n-ask">？</div>
+      <div id="n-ask-label">下一个字</div>
+      <div id="n-peak" class="num"></div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const { D, el, host, ink, exit, f2 } = EX;
+      const H = host('attention');
+      const tl = gsap.timeline({ paused: true });
+      const A = D.attention; // tokens：<s> 加诗的前 11 个字；row 是「海」的位置；weights 是那一行
+      const cx = (i) => 190 + 66 + i * 132;
+      const left = (i) => cx(i) - 66;
+
+      const toks = A.tokens.slice(0, A.row + 1).map((t, i) => {
+        const node = el('div', { class: t.length > 1 ? 'n-tok s' : 'n-tok wk', style: `left:${left(i)}px` }, document.getElementById('n-tokens'));
+        if (t.length > 1) el('span', {}, node, t);
+        else node.textContent = t;
+        return node;
+      });
+      Object.assign(document.getElementById('n-ask').style, { left: `${cx(A.row + 1) - 60}px` });
+      Object.assign(document.getElementById('n-ask-label').style, { left: `${left(A.row + 1)}px` });
+      Object.assign(document.getElementById('n-under').style, { left: `${cx(A.row) - 48}px` });
+      document.getElementById('n-head').innerHTML = `<b>《登鹳雀楼》</b>第 ${A.layer + 1} 层 · 第 ${A.head + 1} 个头`;
+
+      // 从「海」连到前面每个记号的弧，越远越高
+      const svg = document.getElementById('n-arcs');
+      const arcs = Array.from({ length: A.row }, (_, j) => {
+        const [x1, x2] = [cx(A.row), cx(j)];
+        const lift = 60 + (A.row - j) * 30;
+        const peak = j === A.col;
+        const path = el('path', { d: `M${x1} 684 Q${(x1 + x2) / 2} ${684 - lift * 2} ${x2} 684`, fill: 'none', stroke: peak ? '#c0392b' : '#1f1a17', 'stroke-width': 2, 'stroke-opacity': 0.35, 'stroke-linecap': 'round', pathLength: 1, 'stroke-dasharray': 1 }, svg);
+        return { path, j, w: A.weights[j], apex: { x: (x1 + x2) / 2, y: 684 - lift } };
+      });
+      const weights = A.weights.slice(0, A.row + 1).map((w, i) => el('div', { class: 'n-w num', style: `left:${left(i)}px` }, document.getElementById('n-tokens'), f2(w)));
+
+      // 第一条字幕：字依次落下，「海」下面画线、后面是待猜的「？」，再从「海」往回连线
+      toks.forEach((t, i) => ink(tl, t, 0.3 + i * 0.05, 0.45));
+      tl.fromTo('#n-under', { scaleX: 0 }, { scaleX: 1, duration: 0.35, ease: 'power3.out' }, H.say(7, 0, 0.15));
+      tl.fromTo(['#n-ask', '#n-ask-label'], { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.35, ease: 'back.out(1.8)' }, H.say(7, 0, 0.2));
+      arcs.slice().reverse().forEach((a, k) => tl.fromTo(a.path, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.5, ease: 'power2.out' }, H.say(7, 0, 0.45) + k * 0.07));
+
+      // 第二条字幕：说出是哪一层哪个头；念到「最看重」时，弧的粗细和深浅换成真实权重，权重最大的那根变朱砂色
+      ink(tl, '#n-head', H.cap(7, 1) + 0.1, 0.45);
+      const weigh = H.say(7, 1, 0.55);
+      arcs.forEach((a) => tl.fromTo(a.path, { attr: { 'stroke-width': 2, 'stroke-opacity': 0.35 } },
+        { attr: { 'stroke-width': 2 + 16 * a.w, 'stroke-opacity': 0.1 + 0.9 * a.w }, duration: 0.7, ease: 'power2.inOut', immediateRender: false }, weigh));
+      tl.fromTo(weights, { opacity: 0, y: -10 }, { opacity: 1, y: 0, duration: 0.3, stagger: 0.03 }, weigh);
+      tl.fromTo([toks[A.col], weights[A.col]], { color: '#1f1a17' }, { color: '#c0392b', duration: 0.3, immediateRender: false }, weigh + 0.3);
+      const top = arcs[A.col].apex;
+      Object.assign(document.getElementById('n-peak').style, { left: `${top.x}px`, top: `${top.y - 70}px` });
+      document.getElementById('n-peak').textContent = f2(A.w);
+      tl.fromTo('#n-peak', { opacity: 0, y: 12, xPercent: -50 }, { opacity: 1, y: 0, xPercent: -50, duration: 0.35, ease: 'power3.out' }, weigh + 0.4);
+
+      exit(tl, '#n-stage', H.end(7), 0.3);
+      window.__timelines['attention'] = tl;
+    })();
+  </script>
+</template>
