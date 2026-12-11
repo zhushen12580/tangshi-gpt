@@ -44,7 +44,7 @@ test('采样控件与键盘', async ({ page }) => {
 
   // Tab 顺序：从页面开头连续按 Tab，控件按顺序出现，焦点框可见
   const tabbed: string[] = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 18; i++) { // 「保存」是第 16 个焦点位：前面多了数据集下拉框、它的说明和「回到最好的一步」的说明
     await page.keyboard.press('Tab');
     const f = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement;

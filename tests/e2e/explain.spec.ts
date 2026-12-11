@@ -11,7 +11,7 @@ test('大白话与问号', async ({ page }) => {
   await expect(page.getByTestId('explain-intro')).toHaveText(INTRO);
 
   const helps = page.locator('[data-testid^="help-"]:not([data-testid$="-text"])');
-  await expect(helps).toHaveCount(11);
+  await expect(helps).toHaveCount(16); // 11 个原有的 + 数据集、基线、猜下一个字、轮数、回到最好的一步
   for (const label of await helps.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') ?? ''))) {
     expect(label).toMatch(/^说明：/);
     expect(label).not.toContain('查看');
@@ -148,7 +148,7 @@ test('过拟合提示', async ({ page }) => {
   await expect(page.getByTestId('save-status')).toHaveText('已载入：第 100 步', { timeout: 60_000 });
   await expect(notice).toBeVisible();
   await expect(notice).toHaveText(
-    '它开始背诗了（过拟合）：验证 loss 从第 50 步的最低点 5.500 回升到 5.700。这时写出来的诗，可能就是训练集里的原文。',
+    '它开始背诗了（过拟合）：验证 loss 从第 50 步的最低点 5.500 回升到 5.700。这时写出来的诗，可能就是训练集里的原文。可以点「回到最好的一步」。',
   );
 
   page.once('dialog', (dialog) => dialog.accept());

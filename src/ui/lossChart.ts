@@ -1,4 +1,6 @@
-// loss 曲线：原始训练 loss（细线）、EMA 平滑（粗线）、验证 loss（朱砂圆点），Canvas 2D 绘制
+// loss 曲线：原始训练 loss（细线）、EMA 平滑（粗线）、验证 loss（朱砂圆点）、基线（虚线），Canvas 2D 绘制
+
+import type { Baseline } from '../baselines';
 
 const PAD = { left: 44, right: 12, top: 10, bottom: 22 }; // 留给坐标刻度的边距（CSS 像素）
 
@@ -9,8 +11,10 @@ export function emaSeries(values: number[], beta = 0.9): number[] {
   return out;
 }
 
-/** loss[i] 是第 i+1 步的训练 loss；val 是里程碑步的验证 loss（第 0 步在训练之前） */
-export function drawLossChart(canvas: HTMLCanvasElement, loss: number[], val: { step: number; loss: number }[]): void {
+/** loss[i] 是第 i+1 步的训练 loss；val 是里程碑步的验证 loss（第 0 步在训练之前）；baselines 画成带标签的横向虚线 */
+export function drawLossChart(
+  canvas: HTMLCanvasElement, loss: number[], val: { step: number; loss: number }[], baselines: Baseline[] = [],
+): void {
   // 画布像素按 devicePixelRatio 放大，之后都用 CSS 像素作图，高清屏上不发虚
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth;
@@ -24,7 +28,7 @@ export function drawLossChart(canvas: HTMLCanvasElement, loss: number[], val: { 
   const css = getComputedStyle(canvas);
   const ink = css.getPropertyValue('--ink');
   const cinnabar = css.getPropertyValue('--cinnabar');
-  const all = [...loss, ...val.map((v) => v.loss)];
+  const all = [...loss, ...val.map((v) => v.loss), ...baselines.map((b) => b.value)];
   // 不用 Math.min(...all)：训练很久后数组太长，展开参数会爆栈
   const yMin = all.reduce((a, b) => Math.min(a, b));
   const yMax = all.reduce((a, b) => Math.max(a, b));
@@ -50,6 +54,20 @@ export function drawLossChart(canvas: HTMLCanvasElement, loss: number[], val: { 
   g.fillText('0', PAD.left, h - PAD.bottom + 4);
   g.textAlign = 'right';
   g.fillText(String(xMax), w - PAD.right, h - PAD.bottom + 4);
+
+  // 基线：横向虚线，标签写在线的右上方
+  g.save();
+  g.setLineDash([4, 4]);
+  g.globalAlpha = 0.6;
+  g.textBaseline = 'bottom';
+  for (const b of baselines) {
+    g.beginPath();
+    g.moveTo(PAD.left, y(b.value));
+    g.lineTo(w - PAD.right, y(b.value));
+    g.stroke();
+    g.fillText(`${b.label} ${b.value.toFixed(2)}`, w - PAD.right, y(b.value) - 2);
+  }
+  g.restore();
 
   const line = (values: number[], width: number, alpha: number) => {
     g.globalAlpha = alpha;

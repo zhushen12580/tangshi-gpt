@@ -1,18 +1,22 @@
 import './style.css';
 import { BACKEND_LABEL, initBackend } from './backend';
+import { computeBaselines } from './baselines';
 import {
   deleteCheckpoint, isCompatible, loadCheckpoint, makeCheckpoint, saveCheckpoint, storageErrorMessage,
   type Checkpoint,
 } from './checkpoint';
-import { BOS, decode, encode, loadDataset, validateCustomPoem, type Dataset } from './data';
+import { BOS, DATASETS, datasetFromSearch, decode, encode, loadDataset, validateCustomPoem, type Dataset } from './data';
 import { guessText, overfitStatus, overfitText } from './explain';
 import { MODEL_DEFAULTS, attentionMaps, countParams, nextTokenLogits } from './model';
 import presets from './presets.json';
-import { isWujue, pushSample, samplePoem, type SampleRecord } from './sample';
+import { findAnswer, softmax, topK, validatePrefix } from './probs';
+import { mulberry32, seedFromSearch } from './rng';
+import { isWujue, maskLogits, pushSample, samplePoem, trainLineSet, type SampleRecord } from './sample';
 import { BATCH_SIZE, CPU_BATCH_SIZE, CPU_MICRO_BATCH, Trainer, type TrainState, type TrainStats } from './train';
 import { setupExplainer } from './ui/explainer';
 import { createHeatmap } from './ui/heatmap';
 import { drawLossChart } from './ui/lossChart';
+import { createProbsPanel } from './ui/probs';
 import { renderSamples } from './ui/samples';
 
 const $ = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
@@ -40,6 +44,7 @@ function renderStats(s: TrainStats): void {
   $('loss-current-guess').textContent = guessText(s.currentLoss);
   $('speed').textContent = s.stepsPerSec.toFixed(1);
   $('elapsed').textContent = fmtElapsed(s.elapsedMs);
+  $('epochs').textContent = s.epochs.toFixed(1);
 }
 
 const TOGGLE_TEXT: Record<TrainState, string> = { idle: '开始训练', running: '暂停', paused: '继续', nan: '继续' };
@@ -48,18 +53,37 @@ const NAN_MESSAGE = '训练出现数值异常（NaN），已暂停。可点「�
 let samples: SampleRecord[] = [];
 renderSamples($('samples'), samples);
 
+// 数据集：?data= 选小的（缺省）或大的；下拉框换数据集就带着参数重新加载页面，其他参数保留
+const { key: datasetKey, notices: datasetNotices } = datasetFromSearch(location.search);
+const datasetSelect = $('dataset-select') as HTMLSelectElement;
+datasetSelect.replaceChildren(...Object.entries(DATASETS).map(([key, d]) => new Option(d.label, key, false, key === datasetKey)));
+datasetSelect.addEventListener('change', () => {
+  const url = new URL(location.href);
+  if (datasetSelect.value === 'wujue') url.searchParams.delete('data');
+  else url.searchParams.set('data', datasetSelect.value);
+  location.assign(url);
+});
+
+// ?seed= 让初始化、取 batch 和采样都可复现（GPU 上的浮点归约仍可能有细微差别）
+const seed = seedFromSearch(location.search);
+if (seed !== null) {
+  $('seed').textContent = String(seed);
+  $('seed-item').hidden = false;
+}
+
 // 后端先就绪就先显示徽章，不用等数据
 const backendReady = initBackend(location.search).then((be) => {
   $('backend').textContent = BACKEND_LABEL[be.backend];
   const notice = $('backend-notice');
-  notice.textContent = be.notices.join('\n');
-  notice.hidden = be.notices.length === 0;
+  const notices = [...datasetNotices, ...be.notices];
+  notice.textContent = notices.join('\n');
+  notice.hidden = notices.length === 0;
   return be.backend;
 });
 
 /** 加载失败时显示「重试」，点一次再加载一次，直到成功 */
 function loadDatasetWithRetry(): Promise<Dataset> {
-  return loadDataset().catch((err) => {
+  return loadDataset(DATASETS[datasetKey].file).catch((err) => {
     console.error(err);
     $('dataset-info').hidden = true;
     $('data-error').hidden = false;
@@ -77,14 +101,19 @@ Promise.all([backendReady, loadDatasetWithRetry()])
   .then(async ([backend, ds]) => {
     const V = ds.vocab.length;
     const tokenIds = { bos: ds.bosId, comma: ds.stoi.get('，')!, period: ds.stoi.get('。')! };
-    $('dataset-info').textContent = `数据集：${ds.poems.length} 首五言绝句 · 字表 ${V} 字 · 来自 chinese-poetry（MIT）`;
+    $('dataset-info').textContent = `数据集：${ds.description} · 字表 ${V} 字 · 来自 chinese-poetry（MIT）`;
     $('loss-baseline').textContent = Math.log(V).toFixed(3);
     const batchSize = backend === 'cpu' ? CPU_BATCH_SIZE : BATCH_SIZE;
     // 说明卡片里的数字从数据和后端算出来，不写死
     const fills: Record<string, string> = {
       vocab: String(V), 'ln-vocab': Math.log(V).toFixed(2), 'val-count': String(ds.val.length), batch: String(batchSize),
+      'train-count': String(ds.train.length),
     };
     document.querySelectorAll<HTMLElement>('[data-fill]').forEach((el) => (el.textContent = fills[el.dataset.fill!]));
+    // 基线只和数据有关，算一次：大数据集 230 万 token 也在 1 秒内
+    const baselines = computeBaselines(ds.train, ds.val, V, ds.bosId);
+    $('baselines').textContent = `基线：${baselines.map((b) => `${b.label} ${b.value.toFixed(2)}`).join(' · ')}`;
+    const trainLines = trainLineSet(ds.trainPoems); // 生成记录里标出抄自训练集的行
 
     const heatmapSelect = $('heatmap-select') as HTMLSelectElement;
     const latest = new Option('最新生成的诗', 'latest');
@@ -104,6 +133,31 @@ Promise.all([backendReady, loadDatasetWithRetry()])
       heatmap.update(await attentionMaps(trainer.params, trainer.cfg, ids), [BOS, ...prefix], step);
     };
 
+    // 猜下一个字：前文之后的概率分布（温度 1，屏蔽 <s>）；每个里程碑、载入、重置后刷新
+    const probsInput = $('probs-input') as HTMLInputElement;
+    const probsPanel = createProbsPanel($('probs'));
+    let probsPrefix = '白日依山尽，黄';
+    probsInput.value = probsPrefix;
+    const refreshProbs = async () => {
+      const step = trainer.lossHistory.length;
+      const logits = await nextTokenLogits(trainer.params, trainer.cfg, [ds.bosId, ...encode(probsPrefix, ds.stoi)]);
+      const probs = softmax(maskLogits(logits, 0, tokenIds, false));
+      const char = findAnswer(ds.poems, probsPrefix);
+      probsPanel.update({
+        prefix: probsPrefix, step, top: topK(probs, ds.vocab, 10),
+        answer: char === null ? null : { char, p: probs[ds.stoi.get(char)!] },
+      });
+    };
+    probsInput.form!.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const result = validatePrefix(probsInput.value, ds.stoi, trainer.cfg.ctx);
+      $('probs-error').textContent = result.ok ? '' : result.error;
+      if (!result.ok) return;
+      probsPrefix = result.prefix;
+      trainer.runBetweenSteps(refreshProbs);
+    });
+    probsInput.disabled = ($('probs-view') as HTMLButtonElement).disabled = false;
+
     // 用 requestAnimationFrame 合并重绘：每帧最多画一次
     let drawQueued = false;
     const queueDraw = () => {
@@ -112,7 +166,7 @@ Promise.all([backendReady, loadDatasetWithRetry()])
       requestAnimationFrame(() => {
         drawQueued = false;
         $('loss-empty').hidden = trainer.lossHistory.length + trainer.valHistory.length > 0;
-        drawLossChart(lossChart, trainer.lossHistory, trainer.valHistory);
+        drawLossChart(lossChart, trainer.lossHistory, trainer.valHistory, baselines);
       });
     };
 
@@ -120,8 +174,23 @@ Promise.all([backendReady, loadDatasetWithRetry()])
     const renderOverfit = () => {
       const status = overfitStatus(trainer.valHistory);
       const notice = $('overfit-notice');
-      notice.textContent = status ? overfitText(status) : '';
+      notice.textContent = status ? overfitText(status, Math.log(V)) : '';
       notice.hidden = status === null;
+    };
+    // 「回到最好的一步」：有最好快照、且当前不就是那一步时才可点
+    const restoreBestBtn = $('restore-best') as HTMLButtonElement;
+    const syncBest = () => {
+      restoreBestBtn.disabled = !trainer.best || trainer.best.step === trainer.lossHistory.length;
+    };
+    // 载入存档、重置、回到最好的一步之后，把界面按 trainer 现在的状态刷一遍：数字和曲线立刻，热力图和概率面板要各做一次前向
+    const refreshFromTrainer = async () => {
+      renderStats(trainer.stats());
+      $('loss-val').textContent = fmtLoss(trainer.valHistory.at(-1)?.loss ?? null);
+      renderOverfit();
+      queueDraw();
+      syncBest();
+      await trainer.runBetweenSteps(refreshHeatmap);
+      await trainer.runBetweenSteps(refreshProbs);
     };
 
     const readSettings = () => ({ temperature: Number(temperatureInput.value), constrained: constrainBox.checked });
@@ -132,14 +201,16 @@ Promise.all([backendReady, loadDatasetWithRetry()])
       const poem = await samplePoem((s) => nextTokenLogits(trainer.params, trainer.cfg, s), tokenIds, {
         temperature,
         constrain: constrained,
+        rng: sampleRng,
       });
       const text = decode(poem, ds.vocab);
       samples = pushSample(samples, { step, valLoss, temperature, constrained, manual, text, formatOk: isWujue(text) });
-      renderSamples($('samples'), samples);
+      renderSamples($('samples'), samples, trainLines);
       syncLatestPoem();
       if (manual && latest.selected) await refreshHeatmap();
     };
 
+    const sampleRng = seed === null ? undefined : mulberry32(seed + 1);
     const trainer = new Trainer({
       cfg: { ...MODEL_DEFAULTS, vocabSize: V },
       train: ds.train,
@@ -147,9 +218,12 @@ Promise.all([backendReady, loadDatasetWithRetry()])
       bosId: ds.bosId,
       batchSize,
       microBatch: backend === 'cpu' ? CPU_MICRO_BATCH : undefined,
+      seed: seed ?? undefined,
+      rng: seed === null ? undefined : mulberry32(seed),
       onStep: (s) => {
         renderStats(s);
         queueDraw();
+        syncBest();
       },
       // 训练循环会等这首诗写完再走下一步，采样不会和训练并发读写权重。
       // 先写诗再算验证 loss：诗马上出来，标「计算中…」，验证 loss 算完再补到这条记录上
@@ -159,8 +233,10 @@ Promise.all([backendReady, loadDatasetWithRetry()])
         renderOverfit();
         queueDraw();
         samples = samples.map((r) => (!r.manual && r.step === m.step && r.valLoss === null ? { ...r, valLoss: m.valLoss } : r));
-        renderSamples($('samples'), samples);
+        renderSamples($('samples'), samples, trainLines);
+        syncBest();
         await refreshHeatmap();
+        await refreshProbs();
       },
       onState: (s) => {
         startToggle.textContent = TOGGLE_TEXT[s];
@@ -255,13 +331,9 @@ Promise.all([backendReady, loadDatasetWithRetry()])
           await trainer.restore(saved);
           $('train-error').textContent = '';
           samples = [...saved.samples];
-          renderSamples($('samples'), samples);
+          renderSamples($('samples'), samples, trainLines);
           syncLatestPoem();
-          await trainer.runBetweenSteps(refreshHeatmap);
-          renderStats(trainer.stats());
-          $('loss-val').textContent = fmtLoss(trainer.valHistory.at(-1)?.loss ?? null);
-          renderOverfit();
-          queueDraw();
+          await refreshFromTrainer();
           saveStatus.textContent = `已载入：第 ${saved.step} 步`;
         } finally {
           startToggle.disabled = generateBtn.disabled = resetBtn.disabled = false;
@@ -286,6 +358,7 @@ Promise.all([backendReady, loadDatasetWithRetry()])
     // 第一张热力图不挡「开始训练」：软件 WebGL 下它占启动用时的四成，机器忙时要十几秒。
     // 和按钮可用在同一个任务里排上链，点「开始训练」后第 0 步的里程碑会排在它后面
     trainer.runBetweenSteps(refreshHeatmap);
+    trainer.runBetweenSteps(refreshProbs);
 
     // 重置期间禁用开始：否则 pause 之后、重新初始化之前可能又起一个循环
     resetBtn.addEventListener('click', async () => {
@@ -294,19 +367,28 @@ Promise.all([backendReady, loadDatasetWithRetry()])
       try {
         await trainer.reset();
         samples = [];
-        renderSamples($('samples'), samples);
+        renderSamples($('samples'), samples, trainLines);
         syncLatestPoem();
         $('train-error').textContent = '';
-        $('loss-val').textContent = fmtLoss(null);
-        renderOverfit();
-        renderStats(trainer.stats());
-        queueDraw();
-        await trainer.runBetweenSteps(refreshHeatmap);
+        await refreshFromTrainer();
       } finally {
         startToggle.disabled = generateBtn.disabled = resetBtn.disabled = false;
       }
     });
     resetBtn.disabled = false;
+
+    // 早停：回到验证 loss 最低的那一步，生成记录保留
+    restoreBestBtn.addEventListener('click', async () => {
+      startToggle.disabled = generateBtn.disabled = resetBtn.disabled = restoreBestBtn.disabled = true;
+      try {
+        await trainer.restoreBest();
+        $('train-error').textContent = '';
+        await refreshFromTrainer();
+      } finally {
+        startToggle.disabled = generateBtn.disabled = resetBtn.disabled = false;
+        syncBest();
+      }
+    });
 
     // 训练中排到当前这一步之后执行，训练不中断；步数和验证 loss 在那时才读，
     // 温度和格式开关按点击时的（排队时调了滑块，不能改掉前一次点击的设置，verify 发现 F-0f8a9dbb12ed）

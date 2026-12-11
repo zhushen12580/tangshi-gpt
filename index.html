@@ -16,9 +16,14 @@
         <div><dt>后端 <button type="button" class="help" popovertarget="help-backend-text" data-testid="help-backend" aria-label="说明：后端">?</button></dt><dd class="badge" data-testid="backend">—</dd></div>
         <div><dt>参数量</dt><dd data-testid="params">—</dd></div>
         <div><dt>随机基线 ln(V) <button type="button" class="help" popovertarget="help-baseline-text" data-testid="help-baseline" aria-label="说明：随机基线">?</button></dt><dd data-testid="loss-baseline">—</dd></div>
+        <div data-testid="seed-item" hidden><dt>随机种子</dt><dd data-testid="seed">—</dd></div>
       </dl>
       <p class="notice" data-testid="backend-notice" hidden></p>
       <p data-testid="dataset-info">数据集：加载中…</p>
+      <p class="controls">
+        <label>换数据集 <select data-testid="dataset-select" aria-label="数据集"></select></label>
+        <button type="button" class="help" popovertarget="help-dataset-text" data-testid="help-dataset" aria-label="说明：数据集">?</button>
+      </p>
       <p class="notice" data-testid="data-error" role="alert" hidden>
         数据集加载失败 <button type="button" data-testid="retry">重试</button>
       </p>
@@ -27,6 +32,8 @@
       <section class="controls">
         <button type="button" data-testid="start-toggle" disabled>正在准备…</button>
         <button type="button" data-testid="reset" disabled>重置</button>
+        <button type="button" data-testid="restore-best" disabled>回到最好的一步</button>
+        <button type="button" class="help" popovertarget="help-best-text" data-testid="help-best" aria-label="说明：回到最好的一步">?</button>
         <label>
           温度
           <input type="range" data-testid="temperature" min="0.1" max="1.5" step="0.1" value="0.8" aria-label="温度" />
@@ -54,12 +61,13 @@
             <div><dt>验证 loss <button type="button" class="help" popovertarget="help-loss-val-text" data-testid="help-loss-val" aria-label="说明：验证 loss">?</button></dt><dd data-testid="loss-val">—</dd></div>
             <div><dt>步/秒 <button type="button" class="help" popovertarget="help-speed-text" data-testid="help-speed" aria-label="说明：步/秒">?</button></dt><dd data-testid="speed">0.0</dd></div>
             <div><dt>已训练</dt><dd data-testid="elapsed">00:00</dd></div>
+            <div><dt>轮数 <button type="button" class="help" popovertarget="help-epochs-text" data-testid="help-epochs" aria-label="说明：轮数">?</button></dt><dd data-testid="epochs">0.0</dd></div>
           </dl>
           <div class="chart">
             <canvas data-testid="loss-chart" role="img" aria-label="训练 loss 曲线"></canvas>
             <p class="empty" data-testid="loss-empty">点击「开始训练」后这里会画出 loss 曲线</p>
           </div>
-          <p class="legend">细线：每步训练 loss · 粗线：平滑后（EMA）· 朱砂圆点：验证 loss <button type="button" class="help" popovertarget="help-ema-text" data-testid="help-ema" aria-label="说明：EMA 粗线">?</button></p>
+          <p class="legend">细线：每步训练 loss · 粗线：平滑后（EMA）· 朱砂圆点：验证 loss <button type="button" class="help" popovertarget="help-ema-text" data-testid="help-ema" aria-label="说明：EMA 粗线">?</button> · 虚线是<span data-testid="baselines">基线</span> <button type="button" class="help" popovertarget="help-baselines-text" data-testid="help-baselines" aria-label="说明：基线">?</button></p>
           <p class="notice" data-testid="overfit-notice" role="status" hidden></p>
         </section>
         <section>
@@ -67,6 +75,18 @@
           <div data-testid="samples"></div>
         </section>
       </div>
+      <section>
+        <div class="heading">
+          <h2>猜下一个字</h2>
+          <button type="button" class="help" popovertarget="help-probs-text" data-testid="help-probs" aria-label="说明：猜下一个字">?</button>
+        </div>
+        <form class="controls">
+          <label>前文 <input data-testid="probs-input" value="白日依山尽，黄" aria-label="前文" disabled /></label>
+          <button type="submit" data-testid="probs-view" disabled>看概率</button>
+        </form>
+        <p class="notice" data-testid="probs-error" role="alert"></p>
+        <div data-testid="probs"><p class="empty">数据加载后显示下一个字的概率</p></div>
+      </section>
       <section>
         <div class="heading">
           <h2>注意力</h2>
@@ -82,15 +102,20 @@
       </section>
       <!-- 「?」的说明卡片：原生 Popover，开关、Esc、点别处关闭都由浏览器处理 -->
       <div popover id="help-backend-text" data-testid="help-backend-text">这是用来算的硬件。WebGPU、WebGL 用显卡算，比较快；CPU 不用显卡，会非常慢。</div>
+      <div popover id="help-dataset-text" data-testid="help-dataset-text">小数据集是 3672 首五绝，3 分钟就会过拟合；大数据集约 8.6 万段唐宋五言（全唐诗、全宋诗里每句五字的诗按四句切成的段），3 分钟还看不完一遍，验证 loss 一直降。换数据集会重新加载页面，存档不通用。</div>
       <div popover id="help-baseline-text" data-testid="help-baseline-text">loss 是猜错扣的分，e 的 loss 次方 ≈ 相当于在多少个字里瞎蒙。完全瞎猜就是在全部 <span data-fill="vocab">—</span> 个字里蒙，loss = ln <span data-fill="vocab">—</span> ≈ <span data-fill="ln-vocab">—</span>。</div>
       <div popover id="help-loss-initial-text" data-testid="help-loss-initial-text">第 1 步的 loss。这时参数是随机的，模型等于瞎猜，所以它应该和随机基线差不多。</div>
       <div popover id="help-loss-current-text" data-testid="help-loss-current-text">最近 10 步 loss 的平均，越低说明猜得越准。<span data-testid="loss-current-guess">还没开始训练。</span></div>
       <div popover id="help-loss-val-text" data-testid="help-loss-val-text">用藏起来、从不给它学的 <span data-fill="val-count">—</span> 首诗做的模拟考，每 50 步考一次。训练 loss 还在降、它却回升，说明模型开始背诗了。</div>
       <div popover id="help-ema-text" data-testid="help-ema-text">细线是每一步的 loss，上下跳得厉害；粗线是平滑后的走势：每一步取九成旧值加一成新值。</div>
+      <div popover id="help-baselines-text" data-testid="help-baselines-text">三条虚线是不用神经网络也能做到的水平：瞎蒙 = ln(字表)；字频 = 只按每个字出现的频率猜；前一字 = 只看前一个字猜（bigram）。标点位置两者都按规则算对。曲线要降到最下面那条以下，才说明模型学到了更长的上下文。</div>
+      <div popover id="help-epochs-text" data-testid="help-epochs-text">把训练集完整看了几遍（epoch）。每步拿 <span data-fill="batch">—</span> 首，<span data-fill="train-count">—</span> 首算一遍；看了十几遍还在学，就是在背。</div>
+      <div popover id="help-best-text" data-testid="help-best-text">验证 loss 最低的那一步的模型留了一份在内存里。过拟合之后点它，就是「早停」：回到那时的权重、优化器状态和曲线，生成记录保留。换数据集或载入存档后要重新训练才有。</div>
       <div popover id="help-speed-text" data-testid="help-speed-text">每秒训练几步。每一步拿 <span data-fill="batch">—</span> 首诗来猜、对答案、改参数；快慢取决于显卡。</div>
       <div popover id="help-temperature-text" data-testid="help-temperature-text">挑字时有多敢冒险。温度低就挑最有把握的字，稳但单调；温度高就常挑冷门字，新奇但容易乱。</div>
       <div popover id="help-constrain-text" data-testid="help-constrain-text">这是硬规则，不是模型学会的：第 6、12、18、24 个位置强制放「，。，。」，别的位置不许放这两个标点。关掉它，才能看出模型自己有没有学会格式。</div>
       <div popover id="help-generate-text" data-testid="help-generate-text">用现在的模型、按当前的温度和格式设置马上写一首。训练中点它，会等这一步算完再写，不打断训练。</div>
+      <div popover id="help-probs-text" data-testid="help-probs-text">模型的全部输出就是这个：给前文之后每个字打一个概率，温度 1 时就是它的真实判断。训练时拿真诗对答案，正确的字概率越高，扣分（loss）越少。前文可以改成任何在字表里的字。</div>
       <div popover id="help-heatmap-text" data-testid="help-heatmap-text">模型猜下一个字时，会回头看前面的字。每一行是一个字，颜色越深，表示它猜下一个字时越看重那一列的字；12 张小图是 3 层 × 4 个头，各看各的。</div>
       <dialog class="explainer" data-testid="explainer-dialog" aria-labelledby="explainer-title">
         <h2 id="explainer-title">1 分钟看懂原理</h2>
