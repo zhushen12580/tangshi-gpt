@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import voice from '../../explainer/voice.json' with { type: 'json' };
 import { holdDataset, num, openApp, waitForStep, waitReady } from './helpers';
 
 /** 两张同样大小的截图里，有至少 3 个通道值相差超过 min 的行号 */
@@ -36,7 +37,7 @@ test('打开、播放、关闭', async ({ page }) => {
   const open = page.getByTestId('explainer-open');
   const dialog = page.getByTestId('explainer-dialog');
   const video = page.getByTestId('explainer-video');
-  await expect(open).toHaveText('1 分钟看懂原理');
+  await expect(open).toHaveText('原理视频');
   await open.click();
   await expect(dialog).toBeVisible();
   await expect(video).toHaveJSProperty('controls', true);
@@ -49,13 +50,21 @@ test('打开、播放、关闭', async ({ page }) => {
     .toBeGreaterThan(1);
   const duration = await video.evaluate((el: HTMLVideoElement) => el.duration);
   expect(duration).toBeGreaterThanOrEqual(60);
-  expect(duration).toBeLessThanOrEqual(90);
-  const hasNarration = await video.evaluate(async (el: HTMLVideoElement) => {
+  const speechStart = 0.2; // 片名旁白在第一帧后 0.2 秒开口
+  const speechEnd = speechStart + voice.lines[0].seconds;
+  const { speech, music } = await video.evaluate(async (el: HTMLVideoElement, [start, end]) => {
     const mp4 = await (await fetch(el.currentSrc)).arrayBuffer();
-    const audio = await new OfflineAudioContext(1, 1, 24_000).decodeAudioData(mp4);
-    return audio.getChannelData(0).subarray(0, 72_000).some((sample) => Math.abs(sample) > 0.01);
-  });
-  expect(hasNarration).toBe(true);
+    const rate = 24_000;
+    const audio = await new OfflineAudioContext(1, 1, rate).decodeAudioData(mp4);
+    const samples = audio.getChannelData(0);
+    const rms = (from: number, to: number) => {
+      const segment = samples.subarray(Math.round(from * rate), Math.round(to * rate));
+      return Math.sqrt(segment.reduce((sum, sample) => sum + sample ** 2, 0) / segment.length);
+    };
+    return { speech: rms(start, end), music: rms(end + 0.12, end + 0.65) };
+  }, [speechStart, speechEnd] as const);
+  expect(music).toBeGreaterThan(0.002);
+  expect(speech).toBeGreaterThan(music * 3);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(video).toHaveJSProperty('paused', true);
@@ -128,8 +137,8 @@ test('视频临时加载失败：重新打开对话框会重试，成功后清�
 
 test('手机上暂停时，播放控件不盖住字幕', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
-  // 片头画面在 1–3.8 秒之间不动，1 秒和 3.5 秒分别是它的两条字幕，只有字幕在变（timeline.test.ts 核对这两个时刻）
-  const [first, second] = [1, 3.5];
+  // 片头这两帧只有字幕在变，后面的曲线还没开始画（见 timeline.test.ts）。
+  const [first, second] = [1, 4.45];
   await openApp(page);
   await page.getByTestId('explainer-open').click({ timeout: 5_000 });
   const video = page.getByTestId('explainer-video');

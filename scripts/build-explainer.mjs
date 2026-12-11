@@ -4,10 +4,10 @@
 //   写 explainer/trace.json。--backend 原样拼到录制页的 ?backend=，用来人工验证 CPU 下的失败路径。
 //   页面在 Playwright 的 Chromium 里跑；channel: 'chromium' 是新 headless，能用上真实 GPU。
 // 用法：npm run build:explainer-video [-- --prepare]
-//   把 trace.json 做成 HyperFrames 项目 explainer/video/ 要的 data.js、index.html、旁白和字体，
+//   把 trace.json 做成 HyperFrames 项目 explainer/video/ 要的 data.js、index.html、音轨和字体，
 //   再用 HyperFrames 渲染成 public/explainer.mp4，并写文字版 public/explainer.txt。
 //   --prepare 只准备项目、不渲染：之后可以在 explainer/video/ 里 npx hyperframes@<版本> preview / snapshot。
-//   旁白和字体由 scripts/explainer-assets.py 生成，Python 环境见 scripts/explainer-requirements.txt。
+//   音轨和字体由 scripts/explainer-assets.py 生成，Python 环境见 scripts/explainer-requirements.txt。
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -23,9 +23,9 @@ const VIDEO = join(ROOT, 'explainer', 'video');
 const HYPERFRAMES = 'hyperframes@0.10.33';
 const PYTHON = process.env.EXPLAINER_PYTHON ?? 'python';
 const VOICE = process.env.EXPLAINER_VOICE ?? 'zf_001'; // Kokoro v1.1-zh 的音色
-const SPEED = 1.35; // 旁白语速；字幕按旁白时长排，整片超过 90 秒时调快它
+const SPEED = 1.15; // Kokoro 的旁白语速
 const CLIPS = join(VIDEO, '.cache', 'voice'); // 逐条的旁白
-const CRF = 30; // 画面几乎都是平涂的纸和字，CRF 30 在 1080p 下仍然清楚
+const CRF = 31; // 为延长的片长和混音留出空间，保持 4 MiB 的上限
 const MAX_BYTES = 4 * 1024 * 1024; // 同 tests/unit/timeline.test.ts
 const EXIT = 0.3; // 上一个分镜退场的秒数，和下一个分镜的入场重叠
 // composition → 它画的分镜（timeline 里的 id）；「loss 下降」和「训练 loss 与验证 loss」是同一张图接着画
@@ -105,7 +105,7 @@ function hostsOf({ scenes, duration }, transition) {
   return { ...hosts, captions: { start: 0, duration: round(duration) } };
 }
 
-/** 根 composition：纸面、各分镜、字幕层和旁白。相邻分镜在过渡时重叠，Studio 里分两条轨 */
+/** 根 composition：纸面、各分镜、字幕层和混好的音轨。相邻分镜在过渡时重叠，Studio 里分两条轨 */
 const indexHtml = (hosts, duration) => `<!doctype html>
 <!-- 由 scripts/build-explainer.mjs 生成，改动会被覆盖 -->
 <html lang="zh-CN">
@@ -124,7 +124,7 @@ ${Object.entries(hosts).map(([id, h], i) => {
     const captions = id === 'captions';
     return `      <div id="${id}" data-composition-id="${id}" data-composition-src="compositions/${id}.html" data-start="${h.start}" data-duration="${h.duration}" data-track-index="${captions ? 3 : 1 + (i % 2)}" data-track-kind="${captions ? 'captions' : 'graphics'}" data-width="1920" data-height="1080"></div>`;
   }).join('\n')}
-      <audio id="voice" src="assets/voice.wav" data-start="0" data-duration="${duration}" data-track-index="4" data-volume="1"></audio>
+      <audio id="mix" src="assets/mix.wav" data-start="0" data-duration="${duration}" data-track-index="4" data-volume="1"></audio>
     </div>
     <script>
       window.__timelines["main"] = gsap.timeline({ paused: true });
@@ -133,7 +133,7 @@ ${Object.entries(hosts).map(([id, h], i) => {
 </html>
 `;
 
-/** 写好 explainer/video/ 里生成的文件：data.js、index.html、旁白、字体 */
+/** 写好 explainer/video/ 里生成的文件：data.js、index.html、音轨、字体 */
 async function prepare() {
   await mkdir(join(VIDEO, 'assets', 'fonts'), { recursive: true });
   const { data, transcript, transition, voiceLead, voice } = await loadProject();
@@ -142,7 +142,7 @@ async function prepare() {
   await writeFile(join(VIDEO, 'data.js'), `window.EXPLAINER = ${JSON.stringify({ ...data, hosts })};\n`);
   await writeFile(join(VIDEO, 'index.html'), indexHtml(hosts, Math.round(duration * 1e4) / 1e4));
   const starts = scenes.flatMap((s) => s.captions.map((c) => c.start + voiceLead));
-  await python('mix', { dir: CLIPS, starts, duration, out: join(VIDEO, 'assets', 'voice.wav') });
+  await python('mix', { dir: CLIPS, starts, duration, out: join(VIDEO, 'assets', 'mix.wav') });
   console.log(`时间线：${duration.toFixed(1)} 秒，${starts.length} 条旁白`);
 
   const sources = ['data.js', 'index.html', 'lib.js', ...(await readdir(join(VIDEO, 'compositions'))).map((f) => `compositions/${f}`)];
@@ -157,8 +157,9 @@ async function renderVideo(args) {
   if (args.includes('--prepare')) return;
   const final = join(VIDEO, 'renders', 'final.mp4');
   await run('npx', ['--yes', HYPERFRAMES, 'render', '--output', 'renders/explainer.mp4', '--crf', String(CRF), '--quiet'], { cwd: VIDEO, shell: true });
-  // 旁白是单声道人声：重新编成 64 kbps 单声道 AAC（HyperFrames 默认出立体声、约 140 kbps），画面原样复制；moov 放到开头
-  await run(FFMPEG, ['-v', 'error', '-y', '-i', join(VIDEO, 'renders', 'explainer.mp4'), '-c:v', 'copy',
+  // 直接用 WAV 混音编码单声道 AAC，复制渲染好的画面，把 moov 放在开头
+  await run(FFMPEG, ['-v', 'error', '-y', '-i', join(VIDEO, 'renders', 'explainer.mp4'), '-i', join(VIDEO, 'assets', 'mix.wav'),
+    '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy',
     '-c:a', 'aac', '-b:a', '64k', '-ac', '1', '-movflags', '+faststart', final]);
   const { size } = await stat(final);
   if (size > MAX_BYTES) throw new Error(`视频 ${(size / 1024 / 1024).toFixed(2)} MiB，超过 ${MAX_BYTES / 1024 / 1024} MiB：调高 CRF`);
