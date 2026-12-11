@@ -1,5 +1,5 @@
 <template>
-  <!-- 片头。第 1 秒到第 3.8 秒画面一动不动，只换字幕：e2e 用第 1 秒和第 3.5 秒两帧找字幕在哪几行 -->
+  <!-- 片头。第二条字幕出现后留 0.6 秒再画曲线，e2e 在这段里比较字幕和播放控件的位置 -->
   <style>
     #root {
       position: absolute;
@@ -85,7 +85,7 @@
       <svg id="t-brush" viewBox="0 0 800 30" preserveAspectRatio="none">
         <path fill="#c0392b" d="M2 15 C140 6 420 2 798 11 C801 15 799 21 788 23 C430 27 150 29 8 26 C0 23 -1 18 2 15 Z" />
       </svg>
-      <div id="t-sub" class="wk">1 分钟看懂它怎么学会写诗</div>
+      <div id="t-sub" class="wk">它是怎么学会写诗的？</div>
       <div id="t-seal" class="seal">真实训练</div>
       <div id="t-run-start">训练 loss</div>
       <svg id="t-run" viewBox="0 0 1000 150"></svg>
@@ -111,7 +111,7 @@
       const line = el('path', { d: `M${pts.join('L')}`, fill: 'none', stroke: '#1f1a17', 'stroke-width': 5, 'stroke-linecap': 'round', pathLength: 1, 'stroke-dasharray': 1 }, run);
       const dot = el('circle', { cx: 1000, cy: pts.at(-1).split(',')[1], r: 8, fill: '#c0392b' }, run);
       document.getElementById('t-run-label').textContent = `${D.meta.steps} 步 · ${D.meta.backend}`;
-      const draw = Math.max(H.cap(0, 1) + 0.6, 3.8);
+      const draw = H.cap(0, 1) + 0.6;
       tl.fromTo('#t-run-start', { opacity: 0 }, { opacity: 1, duration: 0.3 }, draw);
       tl.fromTo(line, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.4, ease: 'power2.inOut' }, draw);
       tl.fromTo(dot, { opacity: 0, scale: 0, transformOrigin: '50% 50%' }, { opacity: 1, scale: 1, duration: 0.3, ease: 'back.out(2)' }, draw + 1.35);

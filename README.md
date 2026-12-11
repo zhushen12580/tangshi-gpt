@@ -8,7 +8,7 @@ English | [简体中文](README.zh-CN.md)
 
 **Live demo: https://zhushen12580.github.io/tangshi-gpt/** (Chrome or Edge 113+ recommended for WebGPU)
 
-**[How it works in 1 minute](https://zhushen12580.github.io/tangshi-gpt/explainer.mp4)** (an 89-second animation with Mandarin narration and Chinese captions; every figure in it comes from a real training run; [transcript](public/explainer.txt))
+**[Watch the explainer](https://zhushen12580.github.io/tangshi-gpt/explainer.mp4)** (animated, with Mandarin narration and Chinese captions. Every figure comes from a real training run. [Transcript](public/explainer.txt))
 
 ![Tangshi GPT after 580 training steps on WebGPU: the loss curve with validation-loss dots, and the poems sampled every 50 steps](docs/images/demo.png)
 
@@ -197,7 +197,7 @@ Afterwards `git status --porcelain public/data` should print nothing. Source and
 
 ![Four frames from the explainer video: the model writing a quatrain on red-ruled letter paper with its top 3 candidates, the loss of −ln(p) for the answer 「河」 at step 0, the validation loss rising away from the training loss stamped 「过拟合」, and the attention arc from 「海」 back to 「尽」 with weight 1.00](docs/images/explainer.jpg)
 
-The video is a [HyperFrames](https://github.com/heygen-com/hyperframes) project in `explainer/video/`, with one HTML composition per scene animated with GSAP. The narration is synthesized locally with Kokoro-82M v1.1-zh, and each caption stays on screen for as long as its narration takes.
+The video is a [HyperFrames](https://github.com/heygen-com/hyperframes) project in `explainer/video/`, with one HTML composition per scene animated with GSAP. The narration is synthesized locally with Kokoro-82M v1.1-zh. Each caption stays on screen for at least 0.6 seconds after its narration ends. The build generates a light plucked-string accompaniment and lowers it under the narration.
 
 You need FFmpeg, and Python 3.10+ with `pip install -r scripts/explainer-requirements.txt`. Recording the trace needs a machine with WebGPU or WebGL hardware acceleration. Install Chromium with `npx playwright install chromium` if needed. Run these commands in order:
 
