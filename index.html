@@ -7,54 +7,67 @@
     <title>唐诗 GPT</title>
   </head>
   <body>
-    <header>
-      <h1>唐诗 GPT</h1>
-      <p>不装 Python、不要显卡驱动、不要 API key，打开网页，看一个 GPT 在你的浏览器里从零学会写五言绝句。</p>
-      <p data-testid="explain-intro">它只做一件事：根据前面的字，猜下一个字。一个字一个字猜满 24 个（20 个字加 4 个标点），就是一首五言绝句。训练就是让它反复去猜真唐诗、对答案，再把参数往猜对的方向挪一点。</p>
-      <button type="button" data-testid="explainer-open" aria-haspopup="dialog">1 分钟看懂原理</button>
-      <dl class="meta">
-        <div><dt>后端 <button type="button" class="help" popovertarget="help-backend-text" data-testid="help-backend" aria-label="说明：后端">?</button></dt><dd class="badge" data-testid="backend">—</dd></div>
-        <div><dt>参数量</dt><dd data-testid="params">—</dd></div>
-        <div><dt>随机基线 ln(V) <button type="button" class="help" popovertarget="help-baseline-text" data-testid="help-baseline" aria-label="说明：随机基线">?</button></dt><dd data-testid="loss-baseline">—</dd></div>
-        <div data-testid="seed-item" hidden><dt>随机种子</dt><dd data-testid="seed">—</dd></div>
-      </dl>
-      <p class="notice" data-testid="backend-notice" hidden></p>
-      <p data-testid="dataset-info">数据集：加载中…</p>
-      <p class="controls">
-        <label>换数据集 <select data-testid="dataset-select" aria-label="数据集"></select></label>
-        <button type="button" class="help" popovertarget="help-dataset-text" data-testid="help-dataset" aria-label="说明：数据集">?</button>
-      </p>
-      <p class="notice" data-testid="data-error" role="alert" hidden>
-        数据集加载失败 <button type="button" data-testid="retry">重试</button>
-      </p>
+    <header class="hero">
+      <div>
+        <h1><span class="seal">唐诗</span> GPT</h1>
+        <p class="lede">不装 Python、不要显卡驱动、不要 API key，打开网页，看一个 GPT 在你的浏览器里从零学会写五言绝句。</p>
+        <p data-testid="explain-intro">它只做一件事：根据前面的字，猜下一个字。一个字一个字猜满 24 个（20 个字加 4 个标点），就是一首五言绝句。训练就是让它反复去猜真唐诗、对答案，再把参数往猜对的方向挪一点。</p>
+        <button type="button" class="ghost" data-testid="explainer-open" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7.5-4.5z" /></svg>1 分钟看懂原理</button>
+      </div>
+      <div class="env">
+        <dl class="meta">
+          <div><dt>后端 <button type="button" class="help" popovertarget="help-backend-text" data-testid="help-backend" aria-label="说明：后端">?</button></dt><dd class="badge" data-testid="backend">—</dd></div>
+          <div><dt>参数量</dt><dd data-testid="params">—</dd></div>
+          <div><dt>随机基线 ln(V) <button type="button" class="help" popovertarget="help-baseline-text" data-testid="help-baseline" aria-label="说明：随机基线">?</button></dt><dd data-testid="loss-baseline">—</dd></div>
+          <div data-testid="seed-item" hidden><dt>随机种子</dt><dd data-testid="seed">—</dd></div>
+        </dl>
+        <p class="notice" data-testid="backend-notice" hidden></p>
+        <p class="controls">
+          <label>换数据集 <select data-testid="dataset-select" aria-label="数据集"></select></label>
+          <button type="button" class="help" popovertarget="help-dataset-text" data-testid="help-dataset" aria-label="说明：数据集">?</button>
+        </p>
+        <p class="dataset-info" data-testid="dataset-info">数据集：加载中…</p>
+        <p class="notice" data-testid="data-error" role="alert" hidden>
+          数据集加载失败 <button type="button" data-testid="retry">重试</button>
+        </p>
+      </div>
     </header>
     <main>
-      <section class="controls">
-        <button type="button" data-testid="start-toggle" disabled>正在准备…</button>
-        <button type="button" data-testid="reset" disabled>重置</button>
-        <button type="button" data-testid="restore-best" disabled>回到最好的一步</button>
-        <button type="button" class="help" popovertarget="help-best-text" data-testid="help-best" aria-label="说明：回到最好的一步">?</button>
-        <label>
-          温度
-          <input type="range" data-testid="temperature" min="0.1" max="1.5" step="0.1" value="0.8" aria-label="温度" />
-          <output data-testid="temperature-value">0.8</output>
-        </label>
-        <button type="button" class="help" popovertarget="help-temperature-text" data-testid="help-temperature" aria-label="说明：温度">?</button>
-        <label><input type="checkbox" data-testid="constrain" checked /> 强制五绝格式</label>
-        <button type="button" class="help" popovertarget="help-constrain-text" data-testid="help-constrain" aria-label="说明：强制五绝格式">?</button>
-        <button type="button" data-testid="generate" disabled>立即生成</button>
-        <button type="button" class="help" popovertarget="help-generate-text" data-testid="help-generate" aria-label="说明：立即生成">?</button>
-        <button type="button" data-testid="save" disabled>保存</button>
-        <button type="button" data-testid="load" disabled>载入</button>
-        <button type="button" data-testid="ignore-save" hidden>忽略</button>
-        <button type="button" data-testid="delete-save" disabled>删除存档</button>
+      <section class="toolbar" aria-label="控制">
+        <div class="group" role="group" aria-labelledby="group-train">
+          <span class="group-label" id="group-train">训练</span>
+          <button type="button" class="primary" data-testid="start-toggle" disabled>正在准备…</button>
+          <button type="button" data-testid="reset" disabled>重置</button>
+          <button type="button" data-testid="restore-best" disabled>回到最好的一步</button>
+          <button type="button" class="help" popovertarget="help-best-text" data-testid="help-best" aria-label="说明：回到最好的一步">?</button>
+        </div>
+        <div class="group" role="group" aria-labelledby="group-write">
+          <span class="group-label" id="group-write">写诗</span>
+          <label>
+            温度
+            <input type="range" data-testid="temperature" min="0.1" max="1.5" step="0.1" value="0.8" aria-label="温度" />
+            <output data-testid="temperature-value">0.8</output>
+          </label>
+          <button type="button" class="help" popovertarget="help-temperature-text" data-testid="help-temperature" aria-label="说明：温度">?</button>
+          <label><input type="checkbox" data-testid="constrain" checked /> 强制五绝格式</label>
+          <button type="button" class="help" popovertarget="help-constrain-text" data-testid="help-constrain" aria-label="说明：强制五绝格式">?</button>
+          <button type="button" data-testid="generate" disabled>立即生成</button>
+          <button type="button" class="help" popovertarget="help-generate-text" data-testid="help-generate" aria-label="说明：立即生成">?</button>
+        </div>
+        <div class="group" role="group" aria-labelledby="group-save">
+          <span class="group-label" id="group-save">存档</span>
+          <button type="button" data-testid="save" disabled>保存</button>
+          <button type="button" data-testid="load" disabled>载入</button>
+          <button type="button" data-testid="ignore-save" hidden>忽略</button>
+          <button type="button" data-testid="delete-save" disabled>删除存档</button>
+          <span class="save-status" data-testid="save-status" role="status"></span>
+        </div>
       </section>
-      <p class="save-status" data-testid="save-status" role="status"></p>
       <p class="notice" data-testid="train-error" role="alert"></p>
       <div class="split">
         <section>
           <h2>训练</h2>
-          <dl class="meta">
+          <dl class="meta stats">
             <div><dt>步数</dt><dd data-testid="step">0</dd></div>
             <div><dt>初始 loss <button type="button" class="help" popovertarget="help-loss-initial-text" data-testid="help-loss-initial" aria-label="说明：初始 loss">?</button></dt><dd data-testid="loss-initial">—</dd></div>
             <div><dt>当前 loss <button type="button" class="help" popovertarget="help-loss-current-text" data-testid="help-loss-current" aria-label="说明：当前 loss">?</button></dt><dd data-testid="loss-current">—</dd></div>
@@ -67,7 +80,12 @@
             <canvas data-testid="loss-chart" role="img" aria-label="训练 loss 曲线"></canvas>
             <p class="empty" data-testid="loss-empty">点击「开始训练」后这里会画出 loss 曲线</p>
           </div>
-          <p class="legend">细线：每步训练 loss · 粗线：平滑后（EMA）· 朱砂圆点：验证 loss <button type="button" class="help" popovertarget="help-ema-text" data-testid="help-ema" aria-label="说明：EMA 粗线">?</button> · 虚线是<span data-testid="baselines">基线</span> <button type="button" class="help" popovertarget="help-baselines-text" data-testid="help-baselines" aria-label="说明：基线">?</button></p>
+          <p class="legend">
+            <span><i class="swatch thin"></i>细线：每步训练 loss</span>
+            <span><i class="swatch thick"></i>粗线：平滑后（EMA） <button type="button" class="help" popovertarget="help-ema-text" data-testid="help-ema" aria-label="说明：EMA 粗线">?</button></span>
+            <span><i class="swatch dot"></i>朱砂圆点：验证 loss</span>
+            <span><i class="swatch dash"></i>虚线是<span data-testid="baselines">基线</span> <button type="button" class="help" popovertarget="help-baselines-text" data-testid="help-baselines" aria-label="说明：基线">?</button></span>
+          </p>
           <p class="notice" data-testid="overfit-notice" role="status" hidden></p>
         </section>
         <section>
@@ -75,31 +93,33 @@
           <div data-testid="samples"></div>
         </section>
       </div>
-      <section>
-        <div class="heading">
-          <h2>猜下一个字</h2>
-          <button type="button" class="help" popovertarget="help-probs-text" data-testid="help-probs" aria-label="说明：猜下一个字">?</button>
-        </div>
-        <form class="controls">
-          <label>前文 <input data-testid="probs-input" value="白日依山尽，黄" aria-label="前文" disabled /></label>
-          <button type="submit" data-testid="probs-view" disabled>看概率</button>
-        </form>
-        <p class="notice" data-testid="probs-error" role="alert"></p>
-        <div data-testid="probs"><p class="empty">数据加载后显示下一个字的概率</p></div>
-      </section>
-      <section>
-        <div class="heading">
-          <h2>注意力</h2>
-          <button type="button" class="help" popovertarget="help-heatmap-text" data-testid="help-heatmap" aria-label="说明：注意力热力图">?</button>
-        </div>
-        <form class="controls">
-          <label>诗句 <select data-testid="heatmap-select" disabled></select></label>
-          <label>自定义 <input data-testid="heatmap-input" aria-label="自定义诗" disabled /></label>
-          <button type="submit" data-testid="heatmap-view" disabled>查看</button>
-        </form>
-        <p class="notice" data-testid="heatmap-error" role="alert"></p>
-        <div data-testid="heatmap"><p class="empty">数据加载后显示注意力热力图</p></div>
-      </section>
+      <div class="split">
+        <section>
+          <div class="heading">
+            <h2>猜下一个字</h2>
+            <button type="button" class="help" popovertarget="help-probs-text" data-testid="help-probs" aria-label="说明：猜下一个字">?</button>
+          </div>
+          <form class="controls">
+            <label>前文 <input data-testid="probs-input" value="白日依山尽，黄" aria-label="前文" disabled /></label>
+            <button type="submit" data-testid="probs-view" disabled>看概率</button>
+          </form>
+          <p class="notice" data-testid="probs-error" role="alert"></p>
+          <div data-testid="probs"><p class="empty">数据加载后显示下一个字的概率</p></div>
+        </section>
+        <section>
+          <div class="heading">
+            <h2>注意力</h2>
+            <button type="button" class="help" popovertarget="help-heatmap-text" data-testid="help-heatmap" aria-label="说明：注意力热力图">?</button>
+          </div>
+          <form class="controls">
+            <label>诗句 <select data-testid="heatmap-select" disabled></select></label>
+            <label>自定义 <input data-testid="heatmap-input" aria-label="自定义诗" disabled /></label>
+            <button type="submit" data-testid="heatmap-view" disabled>查看</button>
+          </form>
+          <p class="notice" data-testid="heatmap-error" role="alert"></p>
+          <div data-testid="heatmap"><p class="empty">数据加载后显示注意力热力图</p></div>
+        </section>
+      </div>
       <!-- 「?」的说明卡片：原生 Popover，开关、Esc、点别处关闭都由浏览器处理 -->
       <div popover id="help-backend-text" data-testid="help-backend-text">这是用来算的硬件。WebGPU、WebGL 用显卡算，比较快；CPU 不用显卡，会非常慢。</div>
       <div popover id="help-dataset-text" data-testid="help-dataset-text">小数据集是 3672 首五绝，3 分钟就会过拟合；大数据集约 8.6 万段唐宋五言（全唐诗、全宋诗里每句五字的诗按四句切成的段），3 分钟还看不完一遍，验证 loss 一直降。换数据集会重新加载页面，存档不通用。</div>

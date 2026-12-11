@@ -1,8 +1,15 @@
 :root {
   --paper: #f5efe0; /* 宣纸 */
+  --paper-2: #fbf7ec; /* 面板、输入框、按钮：比宣纸浅一档 */
   --ink: #1f1a17; /* 墨 */
+  --ink-2: #5e554d; /* 淡墨：次要文字，对宣纸对比度 6.3 */
+  --rule: rgb(31 26 23 / 0.16); /* 分隔线、面板边框 */
   --cinnabar: #c0392b; /* 朱砂 */
+  --cinnabar-deep: #a5301f; /* 朱砂按钮悬停 */
+  --cinnabar-wash: rgb(192 57 43 / 0.08); /* 提示底色 */
   --font-serif: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+  --font-kai: "Kaiti SC", "STKaiti", "KaiTi", "BiauKai", var(--font-serif); /* 诗和印章用楷体，系统自带，不额外下载字体 */
+  --radius: 0.25rem;
 }
 
 body {
@@ -12,82 +19,374 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-serif);
+  line-height: 1.6;
   accent-color: var(--cinnabar); /* 滑块和复选框 */
+}
+
+::selection {
+  background: rgb(192 57 43 / 0.2);
 }
 
 canvas {
   max-width: 100%;
 }
 
-.explainer {
-  box-sizing: border-box;
-  width: min(960px, calc(100vw - 2rem));
-  border: 1px solid var(--ink);
-  border-radius: 0.5rem;
-  background: var(--paper);
-  color: var(--ink);
-}
-
-.explainer::backdrop {
-  background: rgb(31 26 23 / 0.65);
-}
-
-.explainer h2 {
-  margin: 0 0 0.75rem;
-}
-
-.explainer video {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
-  background: var(--ink);
-  margin-bottom: 0.75rem;
-}
-
-button {
-  padding: 0.25em 0.75em;
-  border: 1px solid var(--ink);
-  border-radius: 0.25em;
-  background: #fffaf0;
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-}
-
-input,
-select {
-  font: inherit; /* 浏览器默认是 13px 无衬线体，和正文不一致 */
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
+:focus-visible {
+  outline: 2px solid var(--cinnabar);
+  outline-offset: 2px;
 }
 
 a {
   color: var(--cinnabar);
+  text-underline-offset: 0.2em;
 }
 
-/* 宽屏时 loss 区和生成记录左右并排，窄屏单列 */
+/* ---------- 页头：左边讲它是什么，右边是运行环境和数据集 ---------- */
+
+.hero {
+  display: grid;
+  gap: 1.5rem;
+  padding-bottom: 2rem;
+  border-bottom: 1px solid var(--rule);
+}
+
 @media (min-width: 900px) {
-  .split {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 2rem;
-    align-items: start;
+  .hero {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    gap: 3rem;
+    align-items: end;
   }
 }
 
-footer {
-  margin-top: 2rem;
-  padding-top: 1rem;
-  border-top: 1px solid rgb(31 26 23 / 0.2);
-  font-size: 0.85em;
+h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  margin: 0.5rem 0 1rem;
+  font-size: 2.5rem;
+  line-height: 1.2;
 }
 
-h1 {
+/* 「唐诗」两个字竖排进一方朱砂印 */
+.seal {
+  writing-mode: vertical-rl;
+  padding: 0.3em 0.2em;
+  border-radius: 0.12em;
+  background: var(--cinnabar);
+  color: var(--paper);
+  font-family: var(--font-kai);
+  font-size: 0.55em;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.1em;
+}
+
+.lede {
+  max-width: 34em;
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+[data-testid="explain-intro"] {
+  max-width: 40em;
+  margin: 0 0 1.25rem;
+  color: var(--ink-2);
+}
+
+.env {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-2);
+}
+
+.env .meta {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+}
+
+.env .meta div {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.env p {
+  margin: 0.5rem 0 0;
+}
+
+.dataset-info {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+/* ---------- 控件 ---------- */
+
+button {
+  padding: 0.3em 0.85em;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper-2);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--cinnabar);
   color: var(--cinnabar);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 主按钮「开始训练」：朱砂底；文字在「开始训练 / 暂停 / 继续」间切换，定宽不让后面的控件跳动 */
+.primary {
+  min-width: 7em;
+  border-color: var(--cinnabar);
+  background: var(--cinnabar);
+  color: var(--paper-2);
+  font-weight: 700;
+}
+
+.primary:hover:not(:disabled) {
+  border-color: var(--cinnabar-deep);
+  background: var(--cinnabar-deep);
+  color: var(--paper-2);
+}
+
+/* 训练中：按钮变成描边的「暂停」，前面一个呼吸的朱砂点表示正在跑 */
+.primary[data-state="running"] {
+  background: var(--paper-2);
+  color: var(--cinnabar);
+}
+
+.primary[data-state="running"]:hover:not(:disabled) {
+  background: var(--cinnabar-wash);
+  color: var(--cinnabar-deep);
+}
+
+.primary[data-state="running"]::before {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.5em;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.1em;
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary[data-state="running"]::before {
+    animation: none;
+  }
+}
+
+.ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  border-color: var(--cinnabar);
+  background: transparent;
+  color: var(--cinnabar);
+}
+
+.ghost:hover:not(:disabled) {
+  background: var(--cinnabar-wash);
+}
+
+.icon {
+  width: 0.9em;
+  height: 0.9em;
+  fill: currentColor;
+}
+
+input:not([type="range"], [type="checkbox"]),
+select {
+  padding: 0.2em 0.5em;
+  border: 1px solid rgb(31 26 23 / 0.45);
+  border-radius: var(--radius);
+  background: var(--paper-2);
+  color: var(--ink);
+  font: inherit; /* 浏览器默认是 13px 无衬线体，和正文不一致 */
+  line-height: 1.5;
+}
+
+input:disabled,
+select:disabled {
+  opacity: 0.55;
+}
+
+/* 「?」小圆按钮：比真正的操作按钮轻一档；点击区域至少 24×24px，焦点框沿用 :focus-visible */
+.help {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-color: rgb(31 26 23 / 0.35);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 0.8em;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.controls label,
+.group label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+/* ---------- 工具栏：训练 / 写诗 / 存档 三组；宽屏时滚动也钉在顶上，看下面的图时随时能暂停 ---------- */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 2.5rem;
+  margin-top: 1rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+/* 组名悬在左边，组里的控件折行时和第一个按钮对齐 */
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box; /* 窄屏 width: 100% 时把这段缩进算在里面，不横向溢出 */
+  padding-left: 3.5rem; /* 组名宽 3rem + gap */
+}
+
+.group-label {
+  width: 3rem;
+  margin-left: -3.5rem;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  letter-spacing: 0.1em;
+}
+
+.group input[type="range"] {
+  width: 6rem;
+}
+
+.group output {
+  min-width: 2em; /* 拖动时数字宽度变化不让后面的控件跳动 */
+  font-variant-numeric: tabular-nums;
+}
+
+/* 三组放不进一行，存档一组总在第二行；屏幕够宽够高时才钉住，不然占掉太多看图的地方 */
+@media (min-width: 1100px) and (min-height: 640px) {
+  .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+
+@media (max-width: 899px) {
+  .group {
+    width: 100%;
+  }
+}
+
+.notice {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--cinnabar-wash);
+  color: var(--cinnabar);
+  white-space: pre-line; /* 每条提示占一行 */
+  overflow-wrap: anywhere; /* 提示里可能有很长的无空格串（如 ?backend= 的值），窄屏下也要折行 */
+}
+
+/* 空的 role=alert 留在页面里（读屏要先有这个区域），只是不占地方 */
+.notice:empty {
+  margin: 0;
+  padding: 0;
+}
+
+/* 存档的状态写在存档按钮旁边 */
+.save-status {
+  color: var(--cinnabar);
+  font-size: 0.875rem;
+}
+
+/* ---------- 版块 ---------- */
+
+/* 宽屏时两块左右并排，窄屏单列 */
+.split {
+  display: grid;
+  gap: 2.5rem 3rem;
+  align-items: start;
+  margin-top: 2rem;
+}
+
+@media (min-width: 900px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.375rem;
+  line-height: 1.3;
+}
+
+/* 版块标题前一粒朱砂小方印 */
+main section h2::before {
+  content: "";
+  display: inline-block;
+  width: 0.4em;
+  height: 0.4em;
+  margin-right: 0.5em;
+  background: var(--cinnabar);
+  vertical-align: 0.2em;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-bottom: 0.75rem;
+}
+
+.heading h2 {
+  margin: 0;
+}
+
+.empty,
+[data-testid="probs-step"],
+[data-testid="heatmap-step"] {
+  color: var(--ink-2);
+  font-size: 0.875rem;
 }
 
 .meta {
@@ -112,53 +411,45 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+/* 训练读数：小标签在上，数字在下 */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+}
+
+.stats div {
+  flex-direction: column;
+  gap: 0;
+}
+
+.stats dt {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.stats dd {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
 .badge {
   padding: 0 0.5em;
   border: 1px solid var(--cinnabar);
-  border-radius: 0.25em;
+  border-radius: var(--radius);
   color: var(--cinnabar);
-}
-
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-}
-
-.controls label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4em;
-}
-
-.controls output {
-  min-width: 2em; /* 拖动时数字宽度变化不让后面的控件跳动 */
-  font-variant-numeric: tabular-nums;
-}
-
-:focus-visible {
-  outline: 2px solid var(--cinnabar);
-  outline-offset: 2px;
-}
-
-.notice {
-  color: var(--cinnabar);
-  white-space: pre-line; /* 每条提示占一行 */
-  overflow-wrap: anywhere; /* 提示里可能有很长的无空格串（如 ?backend= 的值），窄屏下也要折行 */
-}
-
-.save-status {
-  color: var(--cinnabar);
-  margin: 0;
-}
-
-.save-status:not(:empty) {
-  margin-block: 0.5rem;
 }
 
 .chart {
   position: relative;
+  padding: 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper-2);
 }
 
 .chart canvas {
@@ -176,12 +467,55 @@ h1 {
   margin: 0;
   transform: translateY(-50%);
   text-align: center;
-  opacity: 0.6;
 }
 
+/* 图例：每项前面画一小段和曲线一样的线 */
 .legend {
-  font-size: 0.85em;
-  opacity: 0.7;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 1.25rem;
+  height: 0;
+  margin-right: 0.4em;
+  vertical-align: middle;
+}
+
+.swatch.thin {
+  border-top: 1px solid rgb(31 26 23 / 0.45);
+}
+
+.swatch.thick {
+  border-top: 2.5px solid var(--ink);
+}
+
+.swatch.dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline: 0.375rem 0.775rem;
+  border-radius: 50%;
+  background: var(--cinnabar);
+}
+
+.swatch.dash {
+  border-top: 1px dashed rgb(31 26 23 / 0.6);
+}
+
+/* ---------- 生成记录 ---------- */
+
+[data-testid="samples-empty"] {
+  margin: 0;
+  padding: 2.5rem 1rem;
+  border: 1px dashed var(--rule);
+  border-radius: var(--radius);
+  text-align: center;
 }
 
 .samples {
@@ -190,10 +524,17 @@ h1 {
   margin: 0;
   max-height: 32rem; /* 最多 200 首，限高滚动，不把注意力区挤到很远 */
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(31 26 23 / 0.3) transparent;
 }
 
 .sample {
-  margin-bottom: 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.sample:first-child {
+  padding-top: 0;
 }
 
 .sample-head {
@@ -201,8 +542,8 @@ h1 {
   flex-wrap: wrap;
   gap: 0.5em;
   margin: 0 0 0.25rem;
-  font-size: 0.85em;
-  opacity: 0.8;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
 }
 
 .format-badge,
@@ -210,9 +551,15 @@ h1 {
   color: var(--cinnabar);
 }
 
+/* 一首五绝排成两联：每行一联两句 */
 .poem {
-  font-size: 1.15em;
-  letter-spacing: 0.1em;
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  column-gap: 0.25em;
+  font-family: var(--font-kai);
+  font-size: 1.25rem;
+  letter-spacing: 0.12em;
+  line-height: 1.7;
 }
 
 /* 抄自训练集的行 */
@@ -220,7 +567,8 @@ h1 {
   color: var(--cinnabar);
 }
 
-/* 猜下一个字：每行一个候选，条长按最高的候选归一 */
+/* ---------- 猜下一个字：每行一个候选，条长按最高的候选归一 ---------- */
+
 .probs {
   list-style: none;
   padding: 0;
@@ -237,12 +585,23 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+.prob-char {
+  font-family: var(--font-kai);
+  font-size: 1.15em;
+  text-align: center;
+}
+
 .prob-bar {
   display: block;
   height: 0.9em;
   min-width: 2px;
+  border-radius: 0 2px 2px 0;
   background: var(--ink);
   opacity: 0.75;
+}
+
+.prob-pct {
+  text-align: right;
 }
 
 .prob.answer {
@@ -254,20 +613,30 @@ h1 {
   opacity: 1;
 }
 
+/* ---------- 注意力：12 张小图排成 3 层 × 4 头 ---------- */
+
 .heatmap-thumbs {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.5rem;
   margin-bottom: 1rem;
 }
 
+.heatmap-thumbs button {
+  padding: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
 .heatmap-thumbs button[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 2px var(--cinnabar);
+  border-color: var(--cinnabar);
+  box-shadow: inset 0 0 0 1px var(--cinnabar);
+  color: var(--cinnabar);
 }
 
 .heatmap-thumbs canvas {
   display: block;
-  width: 3.5rem;
+  width: min(3.5rem, 100%);
   aspect-ratio: 1;
   margin: 0.25rem auto;
 }
@@ -310,22 +679,7 @@ h1 {
   aspect-ratio: 1;
 }
 
-/* 「?」小圆按钮：点击区域至少 24×24px，焦点框沿用 :focus-visible */
-.help {
-  min-width: 24px;
-  min-height: 24px;
-  padding: 0;
-  border-radius: 50%;
-  font-size: 0.8em;
-  line-height: 1;
-  vertical-align: middle;
-}
-
-.heading {
-  display: flex;
-  align-items: center;
-  gap: 0.5em;
-}
+/* ---------- 浮层 ---------- */
 
 /* 说明卡片固定在屏幕下方居中，不跟随按钮定位；窄屏下也不出屏 */
 [popover] {
@@ -336,10 +690,44 @@ h1 {
   margin: 0 auto;
   padding: 0.75rem 1rem;
   border: 1px solid var(--cinnabar);
-  border-radius: 0.25em;
-  background: #fffaf0;
+  border-radius: var(--radius);
+  background: var(--paper-2);
   color: var(--ink);
   font-family: var(--font-serif);
   line-height: 1.6;
   box-shadow: 0 0.25rem 1rem rgb(31 26 23 / 0.2);
+}
+
+.explainer {
+  box-sizing: border-box;
+  width: min(960px, calc(100vw - 2rem));
+  border: 1px solid var(--ink);
+  border-radius: 0.5rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.explainer::backdrop {
+  background: rgb(31 26 23 / 0.65);
+}
+
+.explainer h2 {
+  margin: 0 0 0.75rem;
+}
+
+.explainer video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: var(--ink);
+  margin-bottom: 0.75rem;
+}
+
+footer {
+  margin-top: 3rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-2);
+  font-size: 0.85em;
 }

@@ -246,6 +246,7 @@ Promise.all([backendReady, loadDatasetWithRetry()])
       },
       onState: (s) => {
         startToggle.textContent = TOGGLE_TEXT[s];
+        startToggle.dataset.state = s; // 样式按状态切换：训练中按钮换成描边，带呼吸的小圆点
         // NaN 后权重已经坏了，接着训练没有意义：禁用到重置（或载入存档）为止
         if (s === 'nan') {
           startToggle.disabled = true;
@@ -361,6 +362,7 @@ Promise.all([backendReady, loadDatasetWithRetry()])
     // 暂停立刻变成「继续」；正在做的这一步和它的里程碑（验证、写诗）会在后台做完
     startToggle.addEventListener('click', () => (trainer.state === 'running' ? trainer.pause() : trainer.start()));
     startToggle.textContent = TOGGLE_TEXT[trainer.state];
+    startToggle.dataset.state = trainer.state;
     startToggle.disabled = false;
     // 第一张热力图不挡「开始训练」：软件 WebGL 下它占启动用时的四成，机器忙时要十几秒。
     // 和按钮可用在同一个任务里排上链，点「开始训练」后第 0 步的里程碑会排在它后面
