@@ -2,13 +2,14 @@
 
 import { guessCount, overfitStatus } from '../src/explain';
 import { MODEL_DEFAULTS } from '../src/model';
+import { formatPercent, type Candidate } from '../src/probs';
 import { isWujue } from '../src/sample';
 import presets from '../src/presets.json';
 import { MILESTONE_EVERY } from '../src/train';
 
+export { formatPercent, type Candidate };
+
 export interface Point { step: number; loss: number }
-/** 候选字和模型给它的概率 */
-export interface Candidate { char: string; p: number }
 
 export interface Trace {
   meta: {
@@ -94,8 +95,6 @@ export interface Caption { text: string; start: number; end: number }
 export interface Scene { id: number; name: string; start: number; end: number; captions: Caption[] }
 export interface Timeline { scenes: Scene[]; duration: number }
 
-/** 概率 ≥ 10% 写整数百分数，否则两位有效数字 */
-export const formatPercent = (p: number): string => (p >= 0.1 ? `${Math.round(p * 100)}%` : `${(p * 100).toPrecision(2)}%`);
 const f2 = (x: number) => x.toFixed(2);
 const nll = (p: number) => f2(-Math.log(p));
 

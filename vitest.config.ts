@@ -9,7 +9,10 @@ export default defineConfig({
     testTimeout: 20_000,
     coverage: {
       provider: 'v8',
-      include: ['src/data.ts', 'src/model.ts', 'src/sample.ts', 'src/train.ts', 'src/checkpoint.ts'],
+      include: [
+        'src/data.ts', 'src/model.ts', 'src/sample.ts', 'src/train.ts', 'src/checkpoint.ts',
+        'src/baselines.ts', 'src/probs.ts', 'src/rng.ts',
+      ],
       thresholds: { lines: 80 },
     },
   },

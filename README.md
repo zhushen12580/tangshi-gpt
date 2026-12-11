@@ -28,6 +28,12 @@ None of these lines appears in the dataset. The model picks up the vocabulary an
 - **Poems as it learns**: a poem is sampled at step 0 and then every 50 steps, newest first, each labelled with its step and validation loss.
 - **Sampling controls**: temperature from 0.1 to 1.5, a "force quatrain format" switch, and a "generate now" button that also works mid-training. Free samples get a 「格式 ✓」 or 「格式 ✗」 badge, so you can see when the model has learned the format by itself.
 - **Attention heatmaps**: all 3 layers × 4 heads for a preset poem, the latest sample or a poem you type in. You can enlarge one head and read each weight with the mouse or the arrow keys.
+- **Two datasets**: the default 3672 strict quatrains (small: it overfits within 3 minutes, which is the lesson) and 85,938 four-line windows of five-character verse from the complete Tang and Song poems (large: one pass takes about 3 minutes and the validation loss keeps falling). Switch in the header or with `?data=wuyan`; the large file (6.4 MB) is downloaded only when selected.
+- **Next-character probabilities**: type a prefix (default 「白日依山尽，黄」) and see the model's top 10 candidates at temperature 1. When the prefix comes from a poem in the dataset, the correct next character is highlighted with its probability and its loss −ln p. Refreshes every 50 steps.
+- **Baselines on the loss chart**: three dashed lines show what needs no neural network: guessing uniformly (ln V), character frequencies only (unigram) and the previous character only (bigram), with the punctuation positions by rule. On the small dataset the best validation loss (5.43) is only 0.1 below the bigram line (5.54).
+- **Copied lines**: a generated line that appears verbatim in the training set is shown in cinnabar, with a count. On the small dataset whole-line copies start appearing once the validation loss has risen past about 7.5.
+- **Back to the best step**: the model with the lowest validation loss so far is kept in memory; one click restores its weights, optimizer state and history. That is early stopping.
+- **Epochs and seeds**: the stats panel counts how many times the training set has been seen; `?seed=42` makes initialization, batches and sampling reproducible (GPU reductions may still differ in the last digits).
 - **Pause, save and resume**: one checkpoint slot in IndexedDB holds the weights, the Adam state, the loss history and the samples.
 - **Automatic fallback**: WebGPU, then WebGL, then CPU. Each backend must pass a quick forward/backward self-test before it is used.
 - **One file to read**: the GPT is written by hand from TensorFlow.js core ops in [`src/model.ts`](src/model.ts), 210 lines with comments in Chinese.
@@ -50,11 +56,15 @@ The Node.js range is the `engines` field in `package.json`. Vitest 5, which runs
 
 ## Usage
 
+- **换数据集** (Dataset): 唐诗五绝（小） or 唐宋五言（大）. Changing it reloads the page with `?data=wuyan`. The checkpoint slot is shared, so a checkpoint saved on the other dataset shows as incompatible until you delete it.
 - **开始训练 / 暂停 / 继续** (Start / Pause / Resume): start or pause the training loop. Pausing takes effect at once; if the validation loss and poem of a 50-step milestone are still being computed, they finish in the background and then appear. **重置** (Reset) re-initializes the model; saved checkpoints are kept.
+- **回到最好的一步** (Back to the best step): enabled once the current step is past the step with the lowest validation loss; restores that step's weights, Adam state and curves. The sample log is kept. Reset or loading a checkpoint clears the kept snapshot.
 - **温度** (Temperature): sampling temperature, 0.1–1.5, default 0.8.
 - **强制五绝格式** (Force quatrain format): when checked, sampling is constrained to 4 lines of 5 characters with the punctuation 「，。，。」. Uncheck it to see whether the model has learned the format by itself; free samples get a 「格式 ✓」 or 「格式 ✗」 badge.
 - **立即生成** (Generate now): write a poem right away, even at step 0 before training. While training, it appears after the current step finishes; training is not interrupted.
 - **保存 / 载入 / 删除存档** (Save / Load / Delete checkpoint): one checkpoint slot, stored in your browser's IndexedDB. After a reload the page offers to load it (「载入」) or dismiss the prompt (「忽略」).
+- **轮数** (Epochs): steps × batch size ÷ training-set size, i.e. how many times the model has seen the whole training set.
+- **猜下一个字** (Guess the next character): enter up to 23 characters from the vocabulary (punctuation allowed) and press **看概率** (Show probabilities). The panel lists the top 10 candidates; if a poem in the dataset starts with your prefix, its next character is the 「正确答案」 and is appended when it is not in the top 10.
 - **注意力** (Attention):
   - Pick one of the preset poems (登鹳雀楼, 春晓, 相思, 鹿柴) or the latest generated poem (最新生成的诗) to see 12 small heatmaps (3 layers × 4 heads) and an enlarged one.
   - Or type your own poem into **自定义** and press **查看** (View). It must be exactly 20 Chinese characters. Whitespace and punctuation are ignored, and every character must be in the model's vocabulary.
@@ -85,6 +95,18 @@ The model has about 1M parameters and the training set has 3488 poems, with no d
 
 With the format switch on (the default), every sample has the quatrain shape from step 0, because the constraint is a mask on the output. Switch it off to see the model learn the shape by itself.
 
+### How much of that is learning?
+
+The dashed baselines on the chart answer that. On this validation split, guessing uniformly costs ln V = 8.19, a table of character frequencies 6.01 and a table of "which character follows which" (bigram) 5.54, punctuation positions counted as free in both. The best validation loss of the run above, 5.43, is only 0.1 below the bigram line: most of the drop from 8.19 is character frequencies and the quatrain format. Note also that 4 of the 24 positions are punctuation that the model learns to place almost for free, so 5.43 over 24 positions is about 6.5 over the 20 characters, i.e. guessing among roughly 660 characters rather than 227.
+
+### The same three minutes on the large dataset
+
+![The page on the large dataset after 1114 steps: the dataset selector in the header, the epochs counter, and the loss chart with the three dashed baselines; the validation dots follow the training curve down](docs/images/wuyan.png)
+
+With `?data=wuyan` the same model trains on 85,938 four-line windows (58,997 from the Tang corpus, 26,941 from the Song corpus) over a vocabulary of 4568 characters. Measured with WebGPU on the same laptop: 1552 steps in 210 s is 1.2 epochs, the training loss is 5.08, the validation loss 5.04 and still falling, and there is no overfitting notice. The baselines on this split are ln V = 8.43, unigram 6.16 and bigram 5.26, so after one pass the model is already 0.22 below the bigram line, and the probability it gives 「河」 after 「白日依山尽，黄」 is 3.5% (0.49% at the best step on the small dataset). Same model, same minutes, more data.
+
+![The next-character panel after 1100 steps on the large dataset: the top 10 candidates after 「白日依山尽，黄」 as bars, with 「河」 at 2.3% in seventh place highlighted in cinnabar](docs/images/probs.png)
+
 ## How it works
 
 ```
@@ -95,9 +117,11 @@ public/data/poems.json ─▶ data.ts ─▶ train.ts ◀──▶ model.ts
                                         └─▶ attention maps  → heatmaps
 ```
 
-- **Data** ([`src/data.ts`](src/data.ts)): each poem is exactly 24 characters (4 × 5 characters plus 「，。，。」), so one poem is one training sample and no padding is needed. The vocabulary is every character in the dataset plus `<s>`, 3605 tokens in all. Every 20th poem (184 poems) goes to the validation set.
+- **Data** ([`src/data.ts`](src/data.ts)): each poem is exactly 24 characters (4 × 5 characters plus 「，。，。」), so one poem is one training sample and no padding is needed. The vocabulary is every character in the dataset plus `<s>`, 3605 tokens in all. Every 20th poem (184 poems) goes to the validation set. The large dataset ships already split by source poem (see [Dataset](#dataset)).
+- **Baselines** ([`src/baselines.ts`](src/baselines.ts)): unigram (add-0.5 smoothing) and bigram (Witten-Bell interpolation to the unigram) tables counted on the training set and scored on the validation set, punctuation positions scored as 0; computed once at load, under a second on the large dataset.
+- **Next-character panel** ([`src/probs.ts`](src/probs.ts), [`src/ui/probs.ts`](src/ui/probs.ts)): one forward pass with the prefix, softmax at temperature 1 with `<s>` masked, top 10. The explainer recorder uses the same functions.
 - **Model** ([`src/model.ts`](src/model.ts)): a decoder-only GPT with pre-LayerNorm, 3 layers, 4 heads, d_model 128, FFN 512, GELU, learned position embeddings and tied input/output embeddings: 1.06M parameters. The input is `<s>` plus the first 23 characters, and the target is all 24. It uses only `@tensorflow/tfjs-core` ops and the gradients that come with tfjs-core; there is no `tfjs-layers`.
-- **Training** ([`src/train.ts`](src/train.ts)): Adam with a fixed learning rate of 2e-3 and a batch of 64 (32 on CPU), run on the main thread. The loop yields to the UI after every step, so pause, generate and save stay responsive. Every 50 steps it samples a poem, computes the loss on the whole validation set and refreshes the heatmaps if they are visible.
+- **Training** ([`src/train.ts`](src/train.ts)): Adam with a fixed learning rate of 2e-3 and a batch of 64 (32 on CPU), run on the main thread. The loop yields to the UI after every step, so pause, generate and save stay responsive. Every 50 steps it samples a poem, computes the loss on the whole validation set, refreshes the heatmaps and the next-character panel, and keeps a snapshot in memory whenever the validation loss is a new low (that is what 「回到最好的一步」 restores).
 - **Sampling** ([`src/sample.ts`](src/sample.ts)): 24 characters are generated one at a time, using a softmax with temperature. The quatrain format is a mask on the logits: positions 6, 12, 18 and 24 must be 「，。，。」 and punctuation is blocked everywhere else.
 - **Backends** ([`src/backend.ts`](src/backend.ts)): each candidate backend runs a tiny forward and backward pass. It is used only if that pass succeeds and gives finite values.
 - **Checkpoints** ([`src/checkpoint.ts`](src/checkpoint.ts)): the weights, the Adam moments and the histories are saved to IndexedDB, about 13 MB, so resuming does not reset the optimizer.
@@ -110,7 +134,7 @@ Speed depends entirely on your hardware, so the page shows the real steps/s (「
 | Setup | Speed |
 | --- | --- |
 | WebGPU on an Intel Arc 130T integrated GPU | ~7–9 steps/s (1572 steps in 3 min 11 s) |
-| Software WebGL (SwiftShader, e.g. headless test runs) | ~0.7 steps/s |
+| Software WebGL (SwiftShader, e.g. headless test runs) | ~0.4–0.7 steps/s |
 | CPU backend | very slow: ~20 s per step |
 
 ## Tests
@@ -125,7 +149,7 @@ npm run test:e2e
 - `npm test` runs the Vitest unit tests in Node, including the dataset checks.
 - `npm run test:coverage` checks ≥ 80% line coverage of the core modules.
 - `npx playwright install chromium` is only needed once.
-- `npm run test:e2e` builds the app, serves it at http://localhost:4173/tangshi-gpt/ and runs the Playwright tests in Chromium. Port 4173 must be free. Training runs on software WebGL. The full run of 48 tests took about 21 minutes on the development machine.
+- `npm run test:e2e` builds the app, serves it at http://localhost:4173/tangshi-gpt/ and runs the Playwright tests in Chromium. Port 4173 must be free. Training runs on software WebGL. The full run of 52 tests took about 32 minutes on the development machine.
 
 ## Build and deploy
 
@@ -140,7 +164,11 @@ To deploy to GitHub Pages, set **Settings → Pages → Source** to **GitHub Act
 
 ## Dataset
 
-`public/data/poems.json` holds 3672 strict five-character quatrains (5 characters + punctuation × 4 lines), converted to Simplified Chinese. They come from [chinese-poetry](https://github.com/chinese-poetry/chinese-poetry) (MIT) at the fixed commit `b8594f81a89752241442f2ce267d6f66f96704ee`. To rebuild it byte-for-byte (needs network access):
+`public/data/poems.json` holds 3672 strict five-character quatrains (5 characters + punctuation × 4 lines), converted to Simplified Chinese. They come from [chinese-poetry](https://github.com/chinese-poetry/chinese-poetry) (MIT) at the fixed commit `b8594f81a89752241442f2ce267d6f66f96704ee`.
+
+`public/data/wuyan.json` is the large dataset, from the same commit: every poem in 全唐诗 and 全宋诗 whose lines are all five characters is cut into non-overlapping four-line windows (24 characters, the same shape as a quatrain), converted to Simplified Chinese and deduplicated. All 66,171 Tang windows are kept; Song windows are shuffled with a fixed seed and added up to a cap of 100,000. Then windows containing a character that occurs fewer than 10 times are dropped, repeatedly until nothing changes, which leaves 85,938 windows (58,997 Tang + 26,941 Song) over 4568 characters. The split is by source poem (every 20th poem goes to validation, capped at 1000 windows: 938 here), so the two halves of one poem never sit on both sides. The file stores `train` and `val` separately.
+
+To rebuild both files byte-for-byte (needs network access; 313 files, about 35 MB):
 
 ```sh
 npm run build:data
@@ -175,6 +203,10 @@ npm run build:explainer-video
 ```
 
 The first command records a real 1500-step training run to `explainer/trace.json`. The second generates `public/explainer.mp4` and `public/explainer.txt`. All figures in the video come from the trace and the code. Both commands run locally, outside CI.
+
+## Teaching with it
+
+[`docs/teaching.md`](docs/teaching.md) (in Chinese) has a 45-minute lesson plan, three experiments, discussion questions and the common misconceptions the page is designed to confront.
 
 ## License
 

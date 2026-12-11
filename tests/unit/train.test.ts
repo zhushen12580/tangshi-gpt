@@ -3,7 +3,7 @@ import * as tf from '@tensorflow/tfjs-core';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import type { GPTConfig } from '../../src/model';
 import { Trainer, type TrainerOptions } from '../../src/train';
-import { mulberry32 } from './rng';
+import { mulberry32 } from '../../src/rng';
 
 const MICRO: GPTConfig = { vocabSize: 11, ctx: 8, nLayer: 2, nHead: 2, dModel: 16, dFF: 32 };
 const BOS = 10;
@@ -453,4 +453,58 @@ test('microBatch：一步算到一半点暂停，放弃这一步（权重不变�
   await untilStep(3);
   await t.pause();
   expect(t.lossHistory.every(Number.isFinite)).toBe(true);
+});
+
+test('best：验证 loss 最低的里程碑留一份快照；restoreBest 回到那一步；当前就是最好时不动；reset 后清掉', async () => {
+  const t: Trainer = make({ onStep: (s) => void (s.step === 55 && t.pause()) });
+  const losses = [3, 2]; // 第 0 步 3，第 50 步 2
+  vi.spyOn(t, 'evalValLoss').mockImplementation(async () => losses.shift() ?? 9);
+  expect(t.best).toBeNull();
+  t.start();
+  await vi.waitFor(() => expect(t.state).toBe('paused'), { timeout: 20_000 });
+  await t.pause();
+  expect(t.stats().step).toBe(55);
+  expect(t.valHistory.map((v) => v.loss)).toEqual([3, 2]);
+  expect(t.best).toEqual({ step: 50, loss: 2 });
+
+  await t.restoreBest();
+  expect(t.state).toBe('paused');
+  expect(t.stats().step).toBe(50);
+  expect(t.lossHistory).toHaveLength(50);
+  expect(t.valHistory.map((v) => v.step)).toEqual([0, 50]);
+  expect(t.best).toEqual({ step: 50, loss: 2 }); // 回去之后快照还在，再练坏了还能回来
+
+  const before = await t.snapshot();
+  await t.restoreBest(); // 当前就是最好的那步：什么都不做
+  expect(await t.snapshot()).toEqual(before);
+
+  await t.reset();
+  expect(t.best).toBeNull();
+  await t.restoreBest(); // 没有快照：直接返回
+  expect(t.stats().step).toBe(0);
+});
+
+test('载入别的快照后最好快照清掉；stats().epochs = 步数 × batch / 训练集大小', async () => {
+  const t = make();
+  for (let i = 0; i < 5; i++) await t.step();
+  expect(t.stats().epochs).toBe(1); // batch 8 × 5 步 = 40 条 = 训练集大小
+  const snapshot = await t.snapshot();
+  await t.step();
+  expect(t.stats().epochs).toBeCloseTo(1.2, 10);
+  await t.restore(snapshot);
+  expect(t.best).toBeNull();
+});
+
+test('里程碑进行中点「回到最好的一步」：先等里程碑做完再看哪一步最好，不会退回旧的最好点（review 发现）', async () => {
+  let restored: Promise<void> | undefined;
+  const t: Trainer = make({ onMilestoneStart: (step) => { if (step === 50) restored = t.restoreBest(); } });
+  const losses = [3, 2]; // 第 0 步 3，第 50 步 2：第 50 步的里程碑会产生新的最好点
+  vi.spyOn(t, 'evalValLoss').mockImplementation(async () => losses.shift() ?? 9);
+  t.start();
+  await vi.waitFor(() => expect(restored).toBeDefined(), { timeout: 20_000 });
+  await restored;
+  expect(t.state).toBe('paused');
+  expect(t.stats().step).toBe(50);
+  expect(t.valHistory.map((v) => v.step)).toEqual([0, 50]);
+  expect(t.best).toEqual({ step: 50, loss: 2 });
 });

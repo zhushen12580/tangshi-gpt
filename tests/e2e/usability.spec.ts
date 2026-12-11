@@ -18,7 +18,7 @@ test('真实流程', async ({ page }) => {
 
   // 只用键盘：Tab 到「开始训练」，Enter 开始，再按 Enter 暂停
   const btn = page.getByTestId('start-toggle');
-  for (let i = 0; i < 5 && !(await btn.evaluate((el) => el === document.activeElement)); i++) {
+  for (let i = 0; i < 8 && !(await btn.evaluate((el) => el === document.activeElement)); i++) {
     await page.keyboard.press('Tab');
   }
   await expect(btn).toBeFocused();

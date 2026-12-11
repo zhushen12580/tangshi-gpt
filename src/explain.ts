@@ -26,5 +26,8 @@ export function overfitStatus(val: { step: number; loss: number }[]): OverfitSta
   return latest - best.loss >= OVERFIT_DELTA - FLOAT_EPS ? { minStep: best.step, min: best.loss, latest } : null;
 }
 
-export const overfitText = (s: OverfitStatus): string =>
-  `它开始背诗了（过拟合）：验证 loss 从第 ${s.minStep} 步的最低点 ${s.min.toFixed(3)} 回升到 ${s.latest.toFixed(3)}。这时写出来的诗，可能就是训练集里的原文。`;
+/** 给了 lnV 且已经回升到瞎蒙之上时，多说一句「比瞎蒙还差」：模型把高概率押在错误答案上 */
+export const overfitText = (s: OverfitStatus, lnV?: number): string =>
+  `它开始背诗了（过拟合）：验证 loss 从第 ${s.minStep} 步的最低点 ${s.min.toFixed(3)} 回升到 ${s.latest.toFixed(3)}。这时写出来的诗，可能就是训练集里的原文。` +
+  (lnV !== undefined && s.latest > lnV ? `现在比瞎蒙（ln V = ${lnV.toFixed(3)}）还差：它对错误答案非常自信。` : '') +
+  '可以点「回到最好的一步」。';

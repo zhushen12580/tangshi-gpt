@@ -102,6 +102,11 @@ h1 {
   gap: 0.4rem;
 }
 
+/* 上面的 display 会盖掉 hidden 属性的默认样式：没有 ?seed= 时「随机种子」这一项要真的不显示 */
+.meta div[hidden] {
+  display: none;
+}
+
 .meta dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
@@ -200,13 +205,53 @@ h1 {
   opacity: 0.8;
 }
 
-.format-badge {
+.format-badge,
+.copy-badge {
   color: var(--cinnabar);
 }
 
 .poem {
   font-size: 1.15em;
   letter-spacing: 0.1em;
+}
+
+/* 抄自训练集的行 */
+.poem-line.copied {
+  color: var(--cinnabar);
+}
+
+/* 猜下一个字：每行一个候选，条长按最高的候选归一 */
+.probs {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+  max-width: 36rem;
+}
+
+.prob {
+  display: grid;
+  grid-template-columns: 2em minmax(0, 1fr) 4.5em;
+  align-items: center;
+  gap: 0.5em;
+  margin-bottom: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.prob-bar {
+  display: block;
+  height: 0.9em;
+  min-width: 2px;
+  background: var(--ink);
+  opacity: 0.75;
+}
+
+.prob.answer {
+  color: var(--cinnabar);
+}
+
+.prob.answer .prob-bar {
+  background: var(--cinnabar);
+  opacity: 1;
 }
 
 .heatmap-thumbs {

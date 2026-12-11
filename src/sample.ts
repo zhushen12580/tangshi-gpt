@@ -86,3 +86,15 @@ export function formatMeta(r: SampleRecord): string {
   const val = r.valLoss !== null ? r.valLoss.toFixed(3) : r.manual ? '—' : '计算中…';
   return `第 ${r.step} 步 · 验证 loss ${val} · ${r.manual ? '手动' : '自动'} · 温度 ${r.temperature.toFixed(1)} · ${r.constrained ? '约束' : '自由'}`;
 }
+
+/** 去掉标点后每 5 个字一行（五绝是 4 行） */
+export const poemLines = (text: string): string[] => {
+  const chars = [...text.replace(/[，。]/g, '')];
+  return Array.from({ length: Math.ceil(chars.length / 5) }, (_, i) => chars.slice(i * 5, i * 5 + 5).join(''));
+};
+
+/** 训练集里所有的行：生成的诗哪一行是抄的，一查就知道 */
+export const trainLineSet = (poems: string[]): Set<string> => new Set(poems.flatMap(poemLines));
+
+/** 每一行是否原样出现在训练集里 */
+export const copiedLines = (text: string, lines: Set<string>): boolean[] => poemLines(text).map((line) => lines.has(line));
