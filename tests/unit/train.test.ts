@@ -3,7 +3,7 @@ import * as tf from '@tensorflow/tfjs-core';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import type { GPTConfig } from '../../src/model';
 import { Trainer, type TrainerOptions } from '../../src/train';
-import { mulberry32 } from './rng';
+import { mulberry32 } from '../../src/rng';
 
 const MICRO: GPTConfig = { vocabSize: 11, ctx: 8, nLayer: 2, nHead: 2, dModel: 16, dFF: 32 };
 const BOS = 10;

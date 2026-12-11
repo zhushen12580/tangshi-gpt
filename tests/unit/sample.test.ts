@@ -10,7 +10,7 @@ import {
   type SampleRecord,
   type TokenIds,
 } from '../../src/sample';
-import { mulberry32 } from './rng';
+import { mulberry32 } from '../../src/rng';
 
 // 伪造的字表：id 0–6 是普通字，7 = <s>，8 = 「，」，9 = 「。」
 const IDS: TokenIds = { bos: 7, comma: 8, period: 9 };

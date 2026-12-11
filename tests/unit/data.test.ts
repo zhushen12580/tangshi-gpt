@@ -13,7 +13,7 @@ import {
   vocabHash,
   type PoemsFile,
 } from '../../src/data';
-import { mulberry32 } from './rng';
+import { mulberry32 } from '../../src/rng';
 
 const file: PoemsFile = JSON.parse(readFileSync('public/data/poems.json', 'utf8'));
 

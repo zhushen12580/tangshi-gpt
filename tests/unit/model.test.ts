@@ -11,7 +11,7 @@ import {
   nextTokenLogits,
   type GPTConfig,
 } from '../../src/model';
-import { mulberry32 } from './rng';
+import { mulberry32 } from '../../src/rng';
 
 const MICRO: GPTConfig = { vocabSize: 11, ctx: 8, nLayer: 2, nHead: 2, dModel: 16, dFF: 32 };
 
