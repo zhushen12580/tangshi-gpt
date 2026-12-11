@@ -101,7 +101,11 @@ The dashed baselines on the chart answer that. On this validation split, guessin
 
 ### The same three minutes on the large dataset
 
+![The page on the large dataset after 1114 steps: the dataset selector in the header, the epochs counter, and the loss chart with the three dashed baselines; the validation dots follow the training curve down](docs/images/wuyan.png)
+
 With `?data=wuyan` the same model trains on 85,938 four-line windows (58,997 from the Tang corpus, 26,941 from the Song corpus) over a vocabulary of 4568 characters. Measured with WebGPU on the same laptop: 1552 steps in 210 s is 1.2 epochs, the training loss is 5.08, the validation loss 5.04 and still falling, and there is no overfitting notice. The baselines on this split are ln V = 8.43, unigram 6.16 and bigram 5.26, so after one pass the model is already 0.22 below the bigram line, and the probability it gives 「河」 after 「白日依山尽，黄」 is 3.5% (0.49% at the best step on the small dataset). Same model, same minutes, more data.
+
+![The next-character panel after 1100 steps on the large dataset: the top 10 candidates after 「白日依山尽，黄」 as bars, with 「河」 at 2.3% in seventh place highlighted in cinnabar](docs/images/probs.png)
 
 ## How it works
 
