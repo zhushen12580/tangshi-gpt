@@ -128,8 +128,8 @@ test('视频临时加载失败：重新打开对话框会重试，成功后清�
 
 test('手机上暂停时，播放控件不盖住字幕', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
-  // 片头画面不随时间变，1 秒和 4.5 秒分别是它的两条字幕，只有字幕在变（timeline.test.ts 核对这两个时刻）
-  const [first, second] = [1, 4.5];
+  // 片头画面在 1–3.8 秒之间不动，1 秒和 3.5 秒分别是它的两条字幕，只有字幕在变（timeline.test.ts 核对这两个时刻）
+  const [first, second] = [1, 3.5];
   await openApp(page);
   await page.getByTestId('explainer-open').click({ timeout: 5_000 });
   const video = page.getByTestId('explainer-video');

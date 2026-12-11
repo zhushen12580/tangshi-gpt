@@ -1,0 +1,293 @@
+<template>
+  <!--
+    loss 下降 + 训练 loss 与验证 loss：同一张图接着画。
+    第一段横轴到最好的一步，右边是「候选池」从 V 个字缩到 e^loss 个；样本挂在曲线上方。
+    第二段横轴拉长到全程，右边是藏起来的验证集；验证 loss 回升处盖「过拟合」章
+  -->
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    #c-stage {
+      position: absolute;
+      inset: 0;
+    }
+    #c-plot {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: visible;
+    }
+    .c-col {
+      position: absolute;
+      left: 1300px;
+      top: 300px;
+      width: 500px;
+    }
+    #c-pool-label,
+    #c-val-label {
+      font-size: 34px;
+      color: var(--ink-2);
+      white-space: nowrap;
+      height: 100px;
+    }
+    #c-pool-label b,
+    #c-val-label b {
+      font-size: 80px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-right: 10px;
+    }
+    #c-val-label b {
+      color: var(--cinnabar);
+    }
+    #c-pool {
+      margin-top: 24px;
+    }
+    #c-val-grid {
+      position: relative;
+      margin-top: 34px;
+      height: 330px;
+    }
+    #c-val-grid i {
+      position: absolute;
+      width: 17px;
+      height: 17px;
+      background: var(--cinnabar-wash);
+      border: 1.5px solid rgba(192, 57, 43, 0.55);
+    }
+    #c-val-seal {
+      left: 330px;
+      top: 210px;
+      width: 112px;
+      height: 112px;
+      font-size: 44px;
+      writing-mode: vertical-rl;
+      padding: 12px;
+    }
+    .c-slip {
+      position: absolute;
+      top: 640px;
+      width: 250px;
+      padding: 10px 18px 12px;
+      font-size: 29px;
+      line-height: 1.3;
+    }
+    .c-slip small {
+      display: block;
+      font-family: 'Noto Serif SC', serif;
+      font-size: 28px;
+      color: var(--cinnabar);
+    }
+    .c-slip em {
+      font-style: normal;
+      color: var(--cinnabar);
+    }
+    #c-over {
+      width: 230px;
+      height: 104px;
+      font-size: 60px;
+    }
+    .c-note {
+      position: absolute;
+      font-size: 28px;
+      white-space: nowrap;
+    }
+  </style>
+  <div id="root" data-composition-id="chart" data-width="1920" data-height="1080">
+    <div id="c-stage">
+      <svg id="c-plot" viewBox="0 0 1920 1080"></svg>
+      <div id="c-notes"></div>
+      <div id="c-poolcol" class="c-col">
+        <div id="c-pool-label" class="num"><b id="c-pool-n"></b><span id="c-pool-a">个字里瞎蒙</span><span id="c-pool-b" style="margin-left:-5em">个字里蒙</span></div>
+        <canvas id="c-pool" width="480" height="470"></canvas>
+      </div>
+      <div id="c-valcol" class="c-col">
+        <div id="c-val-label" class="num"><b id="c-val-n"></b>首 · 模拟考</div>
+        <div id="c-val-grid"></div>
+        <div id="c-val-seal" class="seal">封存</div>
+      </div>
+      <div id="c-slips"></div>
+      <div id="c-over" class="seal">过拟合</div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const { D, el, host, rng, ink, stamp, exit, count, f2, thousands } = EX;
+      const H = host('chart');
+      const tl = gsap.timeline({ paused: true });
+      const { meta, best, val, loss, ema } = D;
+
+      // 坐标：横轴 0–xMax 步（第一段到最好的一步，第二段拉长到全程），纵轴 0–yMax
+      const X0 = 220;
+      const W = 980;
+      const TOP = 300;
+      const HGT = 600;
+      const Y0 = TOP + HGT;
+      const yMax = Math.ceil(Math.max(meta.lnVocab, ...loss, ...val.map((v) => v.loss)));
+      const state = { xMax: best.step, upTo: 0, gap: 0 };
+      const X = (step) => X0 + (step / state.xMax) * W;
+      const Y = (v) => Y0 - (v / yMax) * HGT;
+      const svg = document.getElementById('c-plot');
+      const T = (attrs, text) => el('text', { 'font-family': 'Noto Serif SC', 'font-size': 28, fill: 'rgba(31,26,23,0.62)', ...attrs }, svg, text);
+
+      const frame = el('path', { d: `M${X0} ${TOP - 10}V${Y0}H${X0 + W + 10}`, fill: 'none', stroke: '#1f1a17', 'stroke-width': 2.5, pathLength: 1, 'stroke-dasharray': 1 }, svg);
+      const yTicks = Array.from({ length: yMax / 2 + 1 }, (_, i) => T({ x: X0 - 16, y: Y(i * 2) + 9, 'text-anchor': 'end' }, `${i * 2}`));
+      const xTicks = [0, 0.5, 1].map((f) => T({ y: Y0 + 40, 'text-anchor': f === 0 ? 'middle' : f === 1 ? 'end' : 'middle' }, ''));
+      const base = el('line', { x1: X0, x2: X0 + W, y1: Y(meta.lnVocab), y2: Y(meta.lnVocab), stroke: 'rgba(31,26,23,0.5)', 'stroke-width': 2, 'stroke-dasharray': '10 10' }, svg);
+      const baseLabel = T({ x: X0 + 24, y: Y(meta.lnVocab) - 16, fill: '#1f1a17', 'font-size': 28 }, `瞎蒙：ln ${meta.vocab} ≈ ${f2(meta.lnVocab)}`);
+      const gapArea = el('path', { fill: 'rgba(192,57,43,0.14)', stroke: 'none' }, svg);
+      const raw = el('path', { fill: 'none', stroke: 'rgba(31,26,23,0.22)', 'stroke-width': 1.5 }, svg);
+      const smooth = el('path', { fill: 'none', stroke: '#1f1a17', 'stroke-width': 4.5, 'stroke-linejoin': 'round' }, svg);
+      const valLine = el('path', { fill: 'none', stroke: '#c0392b', 'stroke-width': 3 }, svg);
+      const valRise = el('path', { fill: 'none', stroke: '#c0392b', 'stroke-width': 5.5 }, svg);
+      const valDots = val.map(() => el('circle', { r: 7, fill: '#c0392b' }, svg));
+      const ring = el('circle', { r: 17, fill: 'none', stroke: '#c0392b', 'stroke-width': 3 }, svg);
+      const bestLabel = T({ fill: '#c0392b', 'font-size': 30 }, `验证 loss 最低 ${f2(best.loss)}`);
+      const LABEL_W = 300; // 上面这行字大约的宽度：标签右端贴着最低点，但不越过纵轴
+      const leaders = el('g', {}, svg);
+
+      const pts = (series, from, to, step) => series.slice(from, to).map((v, i) => `${X(step(i + from)).toFixed(1)},${Y(v).toFixed(1)}`);
+      function draw() {
+        const n = Math.round(state.upTo); // loss[i] 是第 i + 1 步
+        raw.setAttribute('d', n > 1 ? `M${pts(loss, 0, n, (i) => i + 1).join('L')}` : '');
+        smooth.setAttribute('d', n > 1 ? `M${pts(ema, 0, n, (i) => i + 1).join('L')}` : '');
+        const vs = val.filter((v) => v.step <= n);
+        const line = (list) => (list.length > 1 ? `M${list.map((v) => `${X(v.step).toFixed(1)},${Y(v.loss).toFixed(1)}`).join('L')}` : '');
+        valLine.setAttribute('d', line(vs.filter((v) => v.step <= best.step)));
+        valRise.setAttribute('d', line(vs.filter((v) => v.step >= best.step)));
+        valDots.forEach((d, i) => {
+          d.setAttribute('cx', X(val[i].step));
+          d.setAttribute('cy', Y(val[i].loss));
+          d.style.opacity = state.upTo > 0 && val[i].step <= n ? 1 : 0;
+        });
+        ring.setAttribute('cx', X(best.step));
+        ring.setAttribute('cy', Y(best.loss));
+        bestLabel.setAttribute('x', Math.max(X0 + 14, X(best.step) + 20 - LABEL_W));
+        bestLabel.setAttribute('y', Y(best.loss) - 34);
+        xTicks.forEach((t, k) => {
+          const step = [0, state.xMax / 2, state.xMax][k];
+          t.setAttribute('x', X0 + [0, 0.5, 1][k] * W);
+          t.textContent = k === 2 ? `第 ${Math.round(step)} 步` : `${Math.round(step)}`;
+        });
+        // 过拟合的缺口：最好一步之后，验证 loss 和训练 loss（EMA）之间
+        const after = val.filter((v) => v.step >= best.step && v.step <= n);
+        if (after.length > 1 && state.gap > 0) {
+          const top = after.map((v) => `${X(v.step).toFixed(1)},${Y(v.loss).toFixed(1)}`);
+          const bottom = after.slice().reverse().map((v) => `${X(v.step).toFixed(1)},${Y(ema[Math.max(0, v.step - 1)]).toFixed(1)}`);
+          gapArea.setAttribute('d', `M${top.join('L')}L${bottom.join('L')}Z`);
+        } else gapArea.setAttribute('d', '');
+        gapArea.style.opacity = state.gap;
+      }
+      draw();
+
+      // ---- 第一段：loss 下降 ----
+      tl.fromTo(frame, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.7, ease: 'power2.inOut' }, 0.25);
+      tl.fromTo([...yTicks, ...xTicks], { opacity: 0 }, { opacity: 1, duration: 0.4, stagger: 0.03 }, 0.5);
+      const baseAt = H.say(4, 0, 0.15);
+      tl.fromTo(base, { attr: { x2: X0 } }, { attr: { x2: X0 + W }, duration: 0.6, ease: 'power2.out' }, baseAt);
+      ink(tl, baseLabel, baseAt + 0.3, 0.4);
+
+      // 候选池：V 个点；第二条字幕里随曲线下降，只剩 e^(最好的验证 loss) 个是实的
+      const pool = document.getElementById('c-pool').getContext('2d');
+      const PC = 61;
+      const rand = rng(3605);
+      const order = Array.from({ length: meta.vocab }, (_, i) => i);
+      for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+      const rank = new Array(meta.vocab);
+      order.forEach((dot, r) => (rank[dot] = r));
+      const poolState = { reveal: 0, keep: meta.vocab };
+      const drawPool = () => {
+        pool.clearRect(0, 0, 480, 470);
+        for (let i = 0; i < meta.vocab; i++) {
+          const x = 5 + (i % PC) * 7.8;
+          const y = 5 + Math.floor(i / PC) * 7.8;
+          if (x / 480 > poolState.reveal * 1.25) continue;
+          pool.fillStyle = rank[i] < poolState.keep ? '#1f1a17' : 'rgba(31,26,23,0.12)';
+          pool.beginPath();
+          pool.arc(x, y, 2.7, 0, Math.PI * 2);
+          pool.fill();
+        }
+      };
+      drawPool();
+      const poolAt = H.say(4, 0, 0.55);
+      document.getElementById('c-pool-n').textContent = thousands(meta.vocab);
+      tl.fromTo('#c-pool-label', { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3 }, poolAt);
+      tl.fromTo(poolState, { reveal: 0 }, { reveal: 1, duration: 0.8, ease: 'power2.out', onUpdate: drawPool }, poolAt);
+
+      const c2 = H.cap(4, 1);
+      const drawFor = H.say(4, 1, 0.45) - c2;
+      tl.fromTo(state, { upTo: 0 }, { upTo: best.step, duration: drawFor, ease: 'power1.inOut', onUpdate: draw }, c2);
+      tl.fromTo(poolState, { keep: meta.vocab }, { keep: D.guessCount.best, duration: drawFor, ease: 'power2.inOut', onUpdate: drawPool, immediateRender: false }, c2);
+      count(tl, document.getElementById('c-pool-n'), meta.vocab, D.guessCount.best, c2, drawFor, (v) => `≈ ${thousands(v)}`);
+      tl.fromTo('#c-pool-a', { opacity: 1 }, { opacity: 0, duration: 0.2, immediateRender: false }, c2);
+      tl.fromTo('#c-pool-b', { opacity: 0 }, { opacity: 1, duration: 0.3 }, c2 + drawFor);
+      tl.fromTo([ring, bestLabel], { opacity: 0 }, { opacity: 1, duration: 0.3 }, H.say(4, 1, 0.42));
+      tl.fromTo(ring, { attr: { r: 40 } }, { attr: { r: 17 }, duration: 0.4, ease: 'power3.out' }, H.say(4, 1, 0.42));
+
+      // 样本挂在曲线上方：第 0 步、中间一步、最好的一步写的诗；最好那步之前出现过的意象标朱砂色
+      const mid = D.samples.reduce((a, b) => (Math.abs(b.step - best.step / 2) < Math.abs(a.step - best.step / 2) ? b : a));
+      const picks = [D.samples[0], mid, D.samples.find((s) => s.step === best.step)];
+      const motif = new RegExp(D.motifs.length ? `(${D.motifs.join('|')})` : '$^', 'g');
+      const slips = picks.map((s, k) => {
+        const lines = [0, 6, 12, 18].map((i) => [...s.text].slice(i, i + 6).join('').replace(motif, '<em>$1</em>'));
+        const left = [250, 600, 950][k];
+        const node = el('div', { class: 'c-slip slip wk', style: `left:${left}px` }, document.getElementById('c-slips'));
+        node.innerHTML = `<small>第 ${s.step} 步写的</small>${lines.join('<br>')}`;
+        const line = el('line', { x1: X(s.step), y1: Y(s.val) + 12, x2: left + 125, y2: 634, stroke: 'rgba(192,57,43,0.6)', 'stroke-width': 2, 'stroke-dasharray': '5 6' }, leaders);
+        return { node, line };
+      });
+      slips.forEach((s, k) => {
+        const at = c2 + 0.15 + (picks[k].step / best.step) * drawFor; // 曲线画到这一步时挂上这首诗
+        tl.fromTo(s.line, { opacity: 0 }, { opacity: 1, duration: 0.3 }, at);
+        ink(tl, s.node, at + 0.05, 0.45);
+      });
+
+      // 第一段收尾：右栏、样本和引线退场
+      exit(tl, ['#c-poolcol', '#c-slips', leaders], H.end(4) - 0.1, 0.3);
+
+      // ---- 第二段：训练 loss 与验证 loss ----
+      const s5 = H.start(5);
+      tl.fromTo(state, { xMax: best.step }, { xMax: meta.steps, duration: 1.0, ease: 'power2.inOut', onUpdate: draw, immediateRender: false }, s5);
+      const vgrid = document.getElementById('c-val-grid');
+      const cells = Array.from({ length: meta.valCount }, (_, i) => el('i', { style: `left:${(i % 16) * 25}px;top:${Math.floor(i / 16) * 25}px` }, vgrid));
+      document.getElementById('c-val-n').textContent = meta.valCount;
+      tl.fromTo('#c-val-label', { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3 }, H.say(5, 0, 0.05));
+      tl.fromTo(cells, { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.25, ease: 'back.out(2)', stagger: { each: 0.004, from: 'start' } }, H.say(5, 0, 0.12));
+      stamp(tl, '#c-val-seal', H.say(5, 0, 0.72), 6);
+
+      const c52 = H.cap(5, 1);
+      const rise = H.say(5, 1, 0.5) - c52;
+      tl.fromTo(state, { upTo: best.step }, { upTo: meta.steps, duration: rise, ease: 'power1.inOut', onUpdate: draw, immediateRender: false }, c52);
+      const lastVal = val.at(-1);
+      const note = (text, x, y, color, anchor = 'end') => el('div', { class: 'c-note num', style: `left:${x}px;top:${y}px;color:${color};transform:translateX(${anchor === 'end' ? '-100%' : '0'})` }, document.getElementById('c-notes'), text);
+      state.xMax = meta.steps; // 按全程算这两个标注的位置
+      const trainNote = note(`训练 ${f2(loss.at(-1))}`, X(meta.steps) - 6, Y(ema.at(-1)) - 66, '#1f1a17');
+      const riseNote = note(`回升到 ${f2(lastVal.loss)}`, X(lastVal.step) - 18, Y(lastVal.loss) - 50, '#c0392b');
+      state.xMax = best.step;
+      tl.fromTo(trainNote, { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3 }, H.say(5, 1, 0.32));
+      tl.fromTo(ring, { attr: { r: 17 } }, { attr: { r: 30 }, duration: 0.25, ease: 'power2.out', yoyo: true, repeat: 1, immediateRender: false }, H.say(5, 1, 0.58));
+      tl.fromTo(riseNote, { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3 }, H.say(5, 1, 0.86));
+      tl.fromTo(state, { gap: 0 }, { gap: 1, duration: 0.6, ease: 'power2.out', onUpdate: draw, immediateRender: false }, H.say(5, 1, 0.88));
+
+      // 过拟合章盖在缺口中间
+      state.xMax = meta.steps;
+      const midStep = Math.round((best.step + meta.steps) / 2 / 50) * 50;
+      const midVal = val.find((v) => v.step === midStep) ?? lastVal;
+      Object.assign(document.getElementById('c-over').style, { left: `${X(midStep) - 115}px`, top: `${(Y(midVal.loss) + Y(ema[midStep - 1])) / 2 - 52}px` });
+      state.xMax = best.step;
+      stamp(tl, '#c-over', H.say(5, 2, 0.15), -6);
+      if (D.copy) {
+        const copy = el('div', { class: 'c-slip slip wk', style: 'left:1320px;top:760px' }, document.getElementById('c-notes'));
+        copy.innerHTML = `<small>第 ${D.copy.step} 步写的 ＝ 训练集原文</small>${[0, 6, 12, 18].map((i) => [...D.copy.text].slice(i, i + 6).join('')).join('<br>')}`;
+        ink(tl, copy, H.say(5, 2, 0.6), 0.45);
+      }
+
+      exit(tl, '#c-stage', H.end(5), 0.3);
+      window.__timelines['chart'] = tl;
+    })();
+  </script>
+</template>

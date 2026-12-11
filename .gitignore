@@ -10,3 +10,10 @@ venv/
 coverage/
 test-results/
 playwright-report/
+# 原理视频：npm run build:explainer-video 生成的文件和 HyperFrames 的缓存
+explainer/video/index.html
+explainer/video/data.js
+explainer/video/assets/
+explainer/video/renders/
+explainer/video/.cache/
+explainer/video/.hyperframes/

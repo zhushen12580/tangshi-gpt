@@ -1,0 +1,252 @@
+<template>
+  <!-- 对答案、扣分：「白日依山尽，黄」后面该是「河」。左边是模型的前 5 个候选和「河」，右边是 −ln(概率) 曲线上的扣分点 -->
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    #a-stage {
+      position: absolute;
+      inset: 0;
+    }
+    #a-tag {
+      position: absolute;
+      left: 390px;
+      top: 288px;
+      width: 104px;
+      height: 58px;
+      display: grid;
+      place-items: center;
+      border: 2px solid var(--ink-2);
+      color: var(--ink-2);
+      font-size: 30px;
+    }
+    .a-ctx {
+      position: absolute;
+      top: 258px;
+      width: 124px;
+      text-align: center;
+      font-size: 110px;
+      line-height: 1;
+    }
+    #a-box {
+      position: absolute;
+      left: 1398px;
+      top: 246px;
+      width: 136px;
+      height: 136px;
+      border: 4px solid var(--cinnabar);
+      border-radius: 6px;
+    }
+    #a-answer {
+      position: absolute;
+      left: 1398px;
+      top: 258px;
+      width: 136px;
+      text-align: center;
+      font-size: 110px;
+      line-height: 1;
+      color: var(--cinnabar);
+    }
+    #a-answer-label {
+      position: absolute;
+      left: 1398px;
+      top: 396px;
+      width: 136px;
+      text-align: center;
+      font-size: 28px;
+      color: var(--cinnabar);
+    }
+    .a-head {
+      position: absolute;
+      left: 200px;
+      top: 478px;
+      font-size: 34px;
+      color: var(--ink-2);
+      white-space: nowrap;
+    }
+    .a-head b {
+      font-family: 'WenKai', serif;
+      font-weight: 500;
+      font-size: 46px;
+      color: var(--ink);
+    }
+    .a-row {
+      position: absolute;
+      left: 200px;
+      width: 860px;
+      height: 64px;
+    }
+    .a-row .c {
+      position: absolute;
+      left: 0;
+      width: 72px;
+      top: 4px;
+      text-align: center;
+      font-size: 54px;
+      line-height: 1;
+    }
+    .a-row .bar {
+      position: absolute;
+      left: 96px;
+      top: 18px;
+      height: 26px;
+      width: 520px;
+      background: var(--ink);
+      transform-origin: 0 50%;
+    }
+    .a-row .v {
+      position: absolute;
+      left: 640px;
+      top: 10px;
+      font-size: 34px;
+      white-space: nowrap;
+    }
+    #a-hit .c,
+    #a-hit .v {
+      color: var(--cinnabar);
+    }
+    #a-hit .bar {
+      background: var(--cinnabar);
+    }
+    #a-plot {
+      position: absolute;
+      left: 1120px;
+      top: 470px;
+      width: 700px;
+      height: 520px;
+      overflow: visible;
+    }
+    #a-loss {
+      position: absolute;
+      left: 1500px;
+      top: 470px;
+      width: 300px;
+      text-align: right;
+      color: var(--cinnabar);
+      font-size: 34px;
+    }
+    #a-loss b {
+      font-size: 104px;
+      font-weight: 600;
+      line-height: 1;
+    }
+  </style>
+  <div id="root" data-composition-id="answer" data-width="1920" data-height="1080">
+    <div id="a-stage">
+      <div id="a-tag" class="num">&lt;s&gt;</div>
+      <div id="a-context"></div>
+      <div id="a-box"></div>
+      <div id="a-answer" class="wk"></div>
+      <div id="a-answer-label">正确答案</div>
+      <div id="a-head0" class="a-head"><b>第 0 步</b>　参数还是随机的</div>
+      <div id="a-head1" class="a-head"></div>
+      <div id="a-rows"></div>
+      <svg id="a-plot" viewBox="0 0 700 520"></svg>
+      <div id="a-loss" class="num">扣 <b id="a-loss-v">0.00</b></div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const { D, el, host, ink, exit, count, f2 } = EX;
+      const H = host('answer');
+      const { guess } = D;
+      const tl = gsap.timeline({ paused: true });
+
+      // 上文和答案
+      const ctx = [...guess.context].map((c, i) => el('div', { class: 'a-ctx wk', style: `left:${520 + i * 124}px` }, document.getElementById('a-context'), c));
+      document.getElementById('a-answer').textContent = guess.answer;
+      ink(tl, '#a-tag', 0.25, 0.4);
+      ctx.forEach((c, i) => ink(tl, c, 0.3 + i * 0.06, 0.5));
+      tl.fromTo('#a-box', { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.35, ease: 'back.out(1.6)' }, 0.85);
+      ink(tl, '#a-answer', H.say(2, 0, 0.8), 0.5);
+      tl.fromTo('#a-answer-label', { opacity: 0 }, { opacity: 1, duration: 0.3 }, H.say(2, 0, 0.85));
+
+      // 候选：两组前 5 名共用一个比例尺，「河」单独一行在最下面
+      const max = Math.max(...[guess.step0, guess.best].flatMap((g) => [g.p, ...g.top.map((c) => c.p)]));
+      const scale = (p) => Math.max(0.004, p / max);
+      const rows = (g) => g.top.filter((c) => c.char !== guess.answer).slice(0, 5).map((c, r) => {
+        const row = el('div', { class: 'a-row', style: `top:${566 + r * 66}px` }, document.getElementById('a-rows'));
+        el('div', { class: 'c wk' }, row, c.char);
+        const bar = el('div', { class: 'bar' }, row);
+        el('div', { class: 'v num' }, row, c.shown);
+        return { row, bar, p: c.p };
+      });
+      const before = rows(guess.step0);
+      const after = rows(guess.best);
+      const hit = el('div', { class: 'a-row', id: 'a-hit', style: `top:${566 + 5 * 66 + 18}px` }, document.getElementById('a-rows'));
+      el('div', { class: 'c wk' }, hit, guess.answer);
+      const hitBar = el('div', { class: 'bar' }, hit);
+      const hitV = el('div', { class: 'v num' }, hit, guess.step0.shown);
+      const hitV1 = el('div', { class: 'v num', style: 'opacity:0' }, hit, guess.best.shown);
+
+      const c2 = H.cap(2, 1);
+      tl.fromTo('#a-head0', { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3 }, c2 + 0.1);
+      before.forEach((r, i) => {
+        tl.fromTo(r.row, { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: 'power3.out' }, c2 + 0.2 + i * 0.06);
+        tl.fromTo(r.bar, { scaleX: 0 }, { scaleX: scale(r.p), duration: 0.6, ease: 'power3.out' }, H.say(2, 1, 0.25) + i * 0.05);
+      });
+      tl.fromTo(hit, { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: 'power3.out' }, H.say(2, 1, 0.3));
+      tl.fromTo(hitBar, { scaleX: 0 }, { scaleX: scale(guess.step0.p), duration: 0.6, ease: 'power3.out' }, H.say(2, 1, 0.35));
+
+      // 扣分曲线：横轴是概率（对数刻度 0.01%–100%），纵轴是 −ln(概率)
+      const plot = document.getElementById('a-plot');
+      const X0 = 60;
+      const W = 600;
+      const Y0 = 450;
+      const HH = 300;
+      const px = (p) => X0 + ((Math.log10(p) + 4) / 4) * W;
+      const py = (v) => Y0 - (v / 10) * HH;
+      const axes = el('g', {}, plot);
+      el('path', { d: `M${X0} ${Y0 - HH - 10}V${Y0}H${X0 + W + 10}`, fill: 'none', stroke: '#1f1a17', 'stroke-width': 2 }, axes);
+      [0.0001, 0.001, 0.01, 0.1, 1].forEach((p) => {
+        el('line', { x1: px(p), x2: px(p), y1: Y0, y2: Y0 + 8, stroke: '#1f1a17', 'stroke-width': 2 }, axes);
+        el('text', { x: px(p), y: Y0 + 40, 'text-anchor': 'middle', 'font-size': 28, fill: 'rgba(31,26,23,0.62)', 'font-family': 'Noto Serif SC' }, axes, `${+(p * 100).toPrecision(1)}%`);
+      });
+      [0, 5, 10].forEach((v) => el('text', { x: X0 - 14, y: py(v) + 8, 'text-anchor': 'end', 'font-size': 28, fill: 'rgba(31,26,23,0.62)', 'font-family': 'Noto Serif SC' }, axes, `${v}`));
+      el('text', { x: X0 + W + 10, y: Y0 + 78, 'text-anchor': 'end', 'font-size': 28, fill: 'rgba(31,26,23,0.62)', 'font-family': 'Noto Serif SC' }, axes, '给正确答案的概率 →');
+      el('text', { x: X0 - 50, y: Y0 - HH - 28, 'font-size': 28, fill: 'rgba(31,26,23,0.62)', 'font-family': 'Noto Serif SC' }, axes, '扣分 loss = −ln(概率)');
+      const curve = Array.from({ length: 81 }, (_, i) => { const lp = -4 + i / 20; return `${px(10 ** lp).toFixed(1)},${py(-lp * Math.LN10).toFixed(1)}`; });
+      const path = el('path', { d: `M${curve.join('L')}`, fill: 'none', stroke: '#1f1a17', 'stroke-width': 3.5, pathLength: 1, 'stroke-dasharray': 1 }, plot);
+      const guideX = el('line', { stroke: '#c0392b', 'stroke-width': 2, 'stroke-dasharray': '6 6' }, plot);
+      const guideY = el('line', { stroke: '#c0392b', 'stroke-width': 2, 'stroke-dasharray': '6 6' }, plot);
+      const dot = el('circle', { r: 12, fill: '#c0392b' }, plot);
+      const at = { lp: Math.log10(guess.step0.p) };
+      const place = () => {
+        const p = 10 ** at.lp;
+        const [x, y] = [px(p), py(-Math.log(p))];
+        dot.setAttribute('cx', x);
+        dot.setAttribute('cy', y);
+        guideX.setAttribute('x1', x); guideX.setAttribute('x2', x); guideX.setAttribute('y1', y); guideX.setAttribute('y2', Y0);
+        guideY.setAttribute('x1', X0); guideY.setAttribute('x2', x); guideY.setAttribute('y1', y); guideY.setAttribute('y2', y);
+      };
+      place();
+      const plotIn = H.say(2, 1, 0.5);
+      tl.fromTo(axes, { opacity: 0 }, { opacity: 1, duration: 0.3 }, plotIn);
+      tl.fromTo(path, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.7, ease: 'power2.inOut' }, plotIn + 0.1);
+      tl.fromTo([dot, guideX, guideY], { opacity: 0 }, { opacity: 1, duration: 0.25 }, H.say(2, 1, 0.68));
+      tl.fromTo('#a-loss', { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3 }, H.say(2, 1, 0.68));
+      count(tl, document.getElementById('a-loss-v'), 0, -Math.log(guess.step0.p), H.say(2, 1, 0.7), 1.0, f2);
+
+      // 练到最好的一步：换一组候选，「河」的条和曲线上的点一起挪，扣分跟着变
+      const c3 = H.cap(2, 2);
+      document.getElementById('a-head1').innerHTML = `<b>第 ${D.best.step} 步</b>　最好的模型`;
+      tl.fromTo('#a-head0', { opacity: 1, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(8px)', duration: 0.2, immediateRender: false }, c3);
+      tl.fromTo('#a-head1', { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3 }, c3 + 0.15);
+      before.forEach((r, i) => tl.fromTo(r.row, { opacity: 1 }, { opacity: 0, duration: 0.2, immediateRender: false }, c3 + i * 0.03));
+      after.forEach((r, i) => {
+        tl.fromTo(r.row, { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.35, ease: 'power3.out' }, c3 + 0.25 + i * 0.06);
+        tl.fromTo(r.bar, { scaleX: 0 }, { scaleX: scale(r.p), duration: 0.7, ease: 'power3.out' }, c3 + 0.35 + i * 0.06);
+      });
+      const move = H.say(2, 2, 0.4);
+      tl.fromTo(hitBar, { scaleX: scale(guess.step0.p) }, { scaleX: scale(guess.best.p), duration: 0.8, ease: 'power3.inOut', immediateRender: false }, move);
+      tl.fromTo(hitV, { opacity: 1 }, { opacity: 0, duration: 0.2, immediateRender: false }, move);
+      tl.fromTo(hitV1, { opacity: 0 }, { opacity: 1, duration: 0.3, immediateRender: false }, move + 0.3);
+      tl.fromTo(at, { lp: Math.log10(guess.step0.p) }, { lp: Math.log10(guess.best.p), duration: 1.0, ease: 'power3.inOut', onUpdate: place, immediateRender: false }, move);
+      count(tl, document.getElementById('a-loss-v'), -Math.log(guess.step0.p), -Math.log(guess.best.p), move, 1.0, f2);
+
+      exit(tl, '#a-stage', H.end(2), 0.3);
+      window.__timelines['answer'] = tl;
+    })();
+  </script>
+</template>

@@ -1,17 +1,22 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { FPS, buildTimeline, formatPercent, traceErrors, transcript, type Caption, type Timeline, type Trace } from '../../explainer/timeline';
+import {
+  FPS, VOICE_LEAD, buildTimeline, formatPercent, narration, spoken, traceErrors, transcript,
+  type Caption, type Timeline, type Trace, type Voice,
+} from '../../explainer/timeline';
 import { guessCount } from '../../src/explain';
 import presets from '../../src/presets.json';
 
-// 视频和文字版里的数字只能从入库的 trace 和代码来；改了 trace 要重新渲染（npm run build:explainer-video）
+// 视频和文字版里的数字只能从入库的 trace 和代码来；改了 trace 要重新渲染（npm run build:explainer-video）。
+// 视频按旁白时长排时间，旁白时长记在入库的 voice.json 里，这里排出的就是视频的时间线
 const trace: Trace = JSON.parse(readFileSync('explainer/trace.json', 'utf8'));
-const tl = buildTimeline(trace);
+const voice: Voice = JSON.parse(readFileSync('explainer/voice.json', 'utf8'));
+const tl = buildTimeline(trace, voice);
 const scene = (name: string, t = tl) => t.scenes.find((s) => s.name === name)!.captions.map((c) => c.text).join('\n');
 const pct = formatPercent;
 const nll = (p: number) => (-Math.log(p)).toFixed(2);
 
-/** 渲染时第 i 帧画的是 i / FPS 秒（explainer/render.ts）：数出这条字幕实际出现在多少帧上 */
+/** 渲染时第 i 帧画的是 i / FPS 秒（HyperFrames）：数出这条字幕实际出现在多少帧上 */
 const framesShown = (c: Caption, duration: number) =>
   Array.from({ length: Math.round(duration * FPS) }, (_, i) => i / FPS).filter((time) => time >= c.start && time < c.end).length;
 
@@ -90,12 +95,25 @@ describe('buildTimeline', () => {
     expect(scene('片头')).toContain('1500 步');
   });
 
-  test('片头第 1 秒和第 4.5 秒是两条不同的字幕（e2e 用这两帧找字幕在哪几行）', () => {
+  test('片头第 1 秒和第 3.5 秒是两条不同的字幕（e2e 用这两帧找字幕在哪几行）', () => {
     const [a, b] = tl.scenes[0].captions;
     expect(a.start).toBeLessThanOrEqual(1);
     expect(a.end).toBeGreaterThan(1);
-    expect(b.start).toBeLessThanOrEqual(4.5);
-    expect(b.end).toBeGreaterThan(4.5);
+    expect(b.start).toBeLessThanOrEqual(3.5);
+    expect(b.end).toBeGreaterThan(3.5);
+  });
+
+  test('每条字幕都留够旁白的时长：旁白在字幕出现后开口，下一条字幕出现前说完', () => {
+    const captions = tl.scenes.flatMap((s) => s.captions);
+    expect(captions).toHaveLength(voice.lines.length);
+    captions.forEach((c, i) => expect(c.end - c.start, c.text).toBeGreaterThan(VOICE_LEAD + voice.lines[i].seconds));
+  });
+
+  test('voice.json 的念法和现在的字幕对不上时报错，要重新合成旁白', () => {
+    expect(voice.lines.map((l) => l.text)).toEqual(narration(trace));
+    const stale = { ...voice, lines: voice.lines.map((l, i) => (i === 3 ? { ...l, text: `${l.text}。` } : l)) };
+    expect(() => buildTimeline(trace, stale)).toThrow(/voice\.json/);
+    expect(() => buildTimeline(trace, { ...voice, lines: voice.lines.slice(1) })).toThrow(/voice\.json/);
   });
 
   test('对答案：「河」在第 0 步和最好模型下的概率与扣分', () => {
@@ -234,5 +252,22 @@ describe('入库的视频和文字版', () => {
     const duration = v1 ? Number(buf.readBigUInt64BE(mvhd.start + 32)) : buf.readUInt32BE(mvhd.start + 24);
     expect(duration / timescale).toBeGreaterThanOrEqual(60);
     expect(duration / timescale).toBeLessThanOrEqual(90);
+  });
+});
+
+describe('spoken：旁白的念法', () => {
+  test('只剩汉字、数字和标点：英文只留按字母念的 GPT，括号里的数、公式、网址和记号都不念', () => {
+    for (const line of narration(trace)) {
+      expect(line.replace('GPT', ''), line).not.toMatch(/[A-Za-z<>=≈−\s]/);
+      expect(line, line).not.toMatch(/（[\d.]+）/);
+    }
+  });
+
+  test('例子', () => {
+    expect(spoken('刚开始，它给「河」的概率只有 0.036%，扣分 loss = −ln(概率) ≈ 7.93。')).toBe('刚开始，它给「河」的概率只有0.036%，扣分大约7.93。');
+    expect(spoken('一开始 loss ≈ ln 3605 ≈ 8.19：相当于在 3605 个字里瞎蒙。')).toBe('一开始扣分大约是8.19：相当于在3605个字里瞎蒙。');
+    expect(spoken('下面的数字都来自一次真实训练（WebGPU，1500 步）')).toBe('下面的数字都来自一次真实训练');
+    expect(spoken('打开页面，亲手训练一次：zhushen12580.github.io/tangshi-gpt')).toBe('打开页面，亲手训练一次。');
+    expect(spoken('从 <s>（开头记号）开始')).toBe('从开头记号开始');
   });
 });

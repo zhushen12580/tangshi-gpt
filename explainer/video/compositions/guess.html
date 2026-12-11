@@ -1,0 +1,201 @@
+<template>
+  <!-- 猜下一个字：朱丝栏信笺上竖着、从右往左一个字一个字写出 demo；左边是正在猜的那个位置的前 3 个候选 -->
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    #g-stage {
+      position: absolute;
+      inset: 0;
+    }
+    #g-sheet {
+      left: 1040px;
+      top: 240px;
+      width: 640px;
+      height: 780px;
+    }
+    #g-sheet svg {
+      position: absolute;
+      inset: 0;
+    }
+    #g-start {
+      position: absolute;
+      left: 1522px;
+      top: 262px;
+      width: 96px;
+      height: 54px;
+      display: grid;
+      place-items: center;
+      border: 2px solid var(--cinnabar);
+      color: var(--cinnabar);
+      font-size: 30px;
+    }
+    .g-cell {
+      position: absolute;
+      width: 140px;
+      height: 108px;
+      display: grid;
+      place-items: center;
+      font-size: 80px;
+      line-height: 1;
+      writing-mode: vertical-rl;
+    }
+    #g-mark {
+      position: absolute;
+      width: 116px;
+      height: 100px;
+      border: 3px solid var(--cinnabar);
+      border-radius: 4px;
+    }
+    #g-panel {
+      position: absolute;
+      left: 180px;
+      top: 300px;
+      width: 780px;
+    }
+    #g-head {
+      font-size: 36px;
+      color: var(--ink-2);
+      height: 80px;
+    }
+    #g-head b {
+      font-family: 'WenKai', serif;
+      font-weight: 500;
+      font-size: 52px;
+      color: var(--ink);
+    }
+    .g-row {
+      position: relative;
+      height: 120px;
+    }
+    .g-char {
+      position: absolute;
+      left: 0;
+      width: 110px;
+      top: 14px;
+      text-align: center;
+      font-size: 84px;
+      line-height: 1;
+    }
+    .g-track,
+    .g-bar {
+      position: absolute;
+      left: 140px;
+      top: 42px;
+      height: 30px;
+      width: 520px;
+    }
+    .g-track {
+      background: var(--wash);
+    }
+    .g-bar {
+      background: var(--ink);
+      transform-origin: 0 50%;
+    }
+    .g-val {
+      position: absolute;
+      left: 684px;
+      top: 34px;
+      font-size: 38px;
+    }
+    #g-pick {
+      margin-top: 24px;
+      font-size: 38px;
+      color: var(--ink-2);
+    }
+    #g-pick b {
+      font-family: 'WenKai', serif;
+      font-weight: 500;
+      font-size: 56px;
+      color: var(--cinnabar);
+    }
+  </style>
+  <div id="root" data-composition-id="guess" data-width="1920" data-height="1080">
+    <div id="g-stage">
+      <div id="g-sheet" class="slip"><svg viewBox="0 0 640 780"></svg></div>
+      <div id="g-start" class="num">&lt;s&gt;</div>
+      <div id="g-cells"></div>
+      <div id="g-mark"></div>
+      <div id="g-panel">
+        <div id="g-head"><b id="g-pos">第 1 个字</b> 的候选</div>
+        <div id="g-rows"></div>
+        <div id="g-pick">按概率抽一个：<b id="g-picked">？</b></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const { D, el, host, ink, exit } = EX;
+      const H = host('guess');
+      const chars = [...D.demo.text];
+      const tl = gsap.timeline({ paused: true });
+
+      // 信笺：四行竖排，每行 5 个字加 1 个标点；第 i 个字在第 floor(i / 6) 行（从右往左）第 i % 6 格
+      const COL = 140;
+      const ROW = 108;
+      const cellX = (i) => 1500 - Math.floor(i / 6) * COL;
+      const cellY = (i) => 340 + (i % 6) * ROW;
+      const rules = document.querySelector('#g-sheet svg');
+      for (let c = 0; c <= 4; c++) el('line', { x1: 40 + c * COL, x2: 40 + c * COL, y1: 40, y2: 750, stroke: '#c0392b', 'stroke-opacity': 0.55, 'stroke-width': 2 }, rules);
+      el('line', { x1: 40, x2: 600, y1: 90, y2: 90, stroke: '#c0392b', 'stroke-opacity': 0.55, 'stroke-width': 2 }, rules);
+      const cells = chars.map((c, i) => el('div', { class: 'g-cell wk', style: `left:${cellX(i)}px;top:${cellY(i)}px` }, document.getElementById('g-cells'), c));
+
+      // 每个位置：T[i] 候选出现，W[i] 抽中、写上去。第 1 个字跟着第一条字幕慢慢讲，后面 23 个越写越快
+      const c2 = H.cap(1, 1) + 0.2;
+      const span = H.end(1) - 0.55 - c2;
+      const T = chars.map((_, i) => (i === 0 ? H.cap(1, 0) + 0.7 : c2 + span * ((i - 1) / 22) ** 0.6));
+      const W = T.map((t, i) => (i === 0 ? H.cap(1, 0) + 2.1 : t + 0.55 * ((T[i + 1] ?? t + 0.5) - t)));
+
+      // 候选面板：按时间 t 画出当前位置的候选（条形先长出来，浅色底条是 100%），抽中的字在前 3 名里就把那一行标成朱砂色。
+      // 温度 0.8 抽样，抽中的字可能不在前 3 名（第 1 个字就是），所以不从某一行连线到信笺
+      const rows = [0, 1, 2].map(() => {
+        const row = el('div', { class: 'g-row' }, document.getElementById('g-rows'));
+        el('div', { class: 'g-track' }, row);
+        return { row, char: el('div', { class: 'g-char wk' }, row), bar: el('div', { class: 'g-bar' }, row), val: el('div', { class: 'g-val num' }, row) };
+      });
+      const pos = document.getElementById('g-pos');
+      const picked = document.getElementById('g-picked');
+      const mark = document.getElementById('g-mark');
+      function render(t) {
+        let i = -1;
+        while (i + 1 < T.length && T[i + 1] <= t) i++;
+        if (i < 0) return;
+        const grow = Math.min(1, (t - T[i]) / Math.min(0.35, (W[i] - T[i]) * 0.8));
+        const done = t >= W[i];
+        pos.textContent = `第 ${i + 1} 个字`;
+        picked.textContent = done ? `「${chars[i]}」` : '？';
+        const top = D.demo.top[i];
+        rows.forEach((r, k) => {
+          const c = top[k];
+          r.row.style.visibility = c ? 'visible' : 'hidden';
+          if (!c) return;
+          const hit = done && c.char === chars[i];
+          const color = hit ? '#c0392b' : '#1f1a17';
+          r.char.textContent = c.char;
+          r.char.style.color = color;
+          r.bar.style.background = color;
+          r.bar.style.transform = `scaleX(${Math.max(0.006, c.p * grow)})`;
+          r.val.textContent = c.shown;
+          r.val.style.color = color;
+          r.val.style.opacity = grow;
+        });
+        mark.style.left = `${cellX(i) + 12}px`;
+        mark.style.top = `${cellY(i) + 4}px`;
+      }
+      const clock = { t: 0 };
+      tl.fromTo(clock, { t: 0 }, { t: H.duration, duration: H.duration, ease: 'none', onUpdate: () => render(clock.t) }, 0);
+
+      // 入场：信笺从上往下展开，<s> 落款，面板和指引线随第一个位置出现
+      tl.fromTo('#g-sheet', { clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0% 0)', duration: 0.7, ease: 'power2.inOut' }, 0.2);
+      ink(tl, '#g-start', 0.75);
+      tl.fromTo('#g-panel', { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.3, ease: 'power2.out' }, T[0] - 0.05);
+      tl.fromTo('#g-mark', { opacity: 0 }, { opacity: 1, duration: 0.25 }, T[0]);
+      cells.forEach((cell, i) => ink(tl, cell, W[i], Math.min(0.45, Math.max(0.18, (W[i + 1] ?? W[i] + 1) - W[i]))));
+      tl.fromTo('#g-mark', { opacity: 1 }, { opacity: 0, duration: 0.2, immediateRender: false }, W.at(-1) + 0.15);
+
+      exit(tl, '#g-stage', H.end(1), 0.3);
+      window.__timelines['guess'] = tl;
+    })();
+  </script>
+</template>

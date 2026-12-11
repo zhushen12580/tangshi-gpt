@@ -4,9 +4,11 @@
 
 [English](README.md) | 简体中文
 
+[![GitHub stars](https://img.shields.io/github/stars/zhushen12580/tangshi-gpt?style=social)](https://github.com/zhushen12580/tangshi-gpt)
+
 **在线体验：<https://zhushen12580.github.io/tangshi-gpt/>**（推荐 Chrome 或 Edge 113+，可以用上 WebGPU）
 
-**[1 分钟看懂原理](https://zhushen12580.github.io/tangshi-gpt/explainer.mp4)**（约 1 分半的动画，带普通话旁白和中文字幕；[文字版](public/explainer.txt)）
+**[1 分钟看懂原理](https://zhushen12580.github.io/tangshi-gpt/explainer.mp4)**（约 1 分半的动画，带普通话旁白和中文字幕，里面的数字都来自一次真实训练；[文字版](public/explainer.txt)）
 
 ![唐诗 GPT 用 WebGPU 训练到第 580 步：loss 曲线、验证 loss 圆点，以及每 50 步生成的诗](docs/images/demo.png)
 
@@ -193,20 +195,32 @@ CHINESE_POETRY_BASE='https://cdn.jsdelivr.net/gh/chinese-poetry/chinese-poetry@b
 
 ## 重新生成原理视频
 
-生成带旁白的 MP4 需要 Windows，并已安装简体中文（zh-CN）语音。
+![原理视频里的四个画面：模型在朱丝栏信笺上一个字一个字写五绝，旁边是前 3 个候选；第 0 步时正确答案「河」的扣分 −ln(概率)；验证 loss 离开训练 loss 往上走，盖着「过拟合」的章；从「海」连回「尽」的注意力弧线，权重 1.00](docs/images/explainer.jpg)
 
-需要一台支持 WebGPU 或 WebGL 硬件加速的机器。如果尚未安装 Chromium，先运行 `npx playwright install chromium`。按顺序执行以下两条命令。
+视频是 `explainer/video/` 里的一个 [HyperFrames](https://github.com/heygen-com/hyperframes) 项目，每个分镜一个 HTML 文件，用 GSAP 做动画。旁白用 Kokoro-82M v1.1-zh 在本地合成，每条字幕在屏幕上停留的时间跟着它的旁白走。
+
+需要 FFmpeg，以及装好依赖的 Python 3.10+（`pip install -r scripts/explainer-requirements.txt`）。录制训练记录需要一台支持 WebGPU 或 WebGL 硬件加速的机器。如果尚未安装 Chromium，先运行 `npx playwright install chromium`。按顺序执行以下两条命令。
 
 ```sh
 npm run build:explainer-trace
 npm run build:explainer-video
 ```
 
-第一条命令录制一次 1500 步的真实训练，写入 `explainer/trace.json`。第二条命令生成 `public/explainer.mp4` 和 `public/explainer.txt`。视频里的数字全部来自训练记录和代码。两条命令都在本地运行，CI 不执行。
+第一条命令录制一次 1500 步的真实训练，写入 `explainer/trace.json`。第二条命令合成旁白，用 HyperFrames 渲染出 `public/explainer.mp4`，并写出 `public/explainer.txt`。它还会把每条旁白的念法和时长写进 `explainer/voice.json`，单测用这个文件核对时间线。第一次运行会把语音模型（约 380 MB）和两款 OFL 字体下载到 `explainer/video/.cache/`。视频里的数字全部来自训练记录和代码。两条命令都在本地运行，CI 不执行。
+
+`npm run build:explainer-video -- --prepare` 准备好项目后就停下，不渲染。之后可以在 `explainer/video/` 里用 `npx hyperframes@0.10.33 preview` 预览或修改各个分镜。以下环境变量都是可选的：
+
+- `EXPLAINER_PYTHON`：指定 Python 解释器。
+- `EXPLAINER_VOICE`：换一个 Kokoro 音色，默认是 `zf_001`。
+- `HYPERFRAMES_BROWSER_PATH`：用本机已装的 Chrome 渲染，不用 HyperFrames 自己下载的。
 
 ## 拿来上课
 
 [`docs/teaching.md`](docs/teaching.md) 是教师指南：45 分钟的课堂流程、三个实验、讨论题，以及这个页面专门针对的几个常见误解。
+
+## 点个 Star
+
+如果这个页面帮你看懂了 GPT 是怎么学的，或者你拿它上过课，请**[给仓库点个 ⭐ Star](https://github.com/zhushen12580/tangshi-gpt)**。Star 多了，更多学生和老师才能找到它。
 
 ## 许可证
 
