@@ -28,6 +28,7 @@ export interface TrainStats {
   ema: number | null;
   stepsPerSec: number;
   elapsedMs: number;
+  epochs: number; // 训练集被完整看过几遍 = 步数 × batch / 训练集大小
 }
 
 export interface TrainerOptions {
@@ -74,6 +75,7 @@ export class Trainer {
   private loop: Promise<void> | null = null;
   private stopRequested = false;
   private chain: Promise<unknown> = Promise.resolve(); // 训练的每一步和插队任务都排在这条链上，彼此串行
+  private bestSnapshot: { step: number; loss: number; snapshot: TrainerSnapshot } | null = null; // 验证 loss 最低的那一步
 
   constructor(o: TrainerOptions) {
     this.o = o;
@@ -93,7 +95,20 @@ export class Trainer {
       ema: this.ema,
       stepsPerSec: t.length > 1 ? ((t.length - 1) * 1000) / (t[t.length - 1] - t[0]) : 0,
       elapsedMs: this.elapsedBefore + (this.runStartedAt === null ? 0 : performance.now() - this.runStartedAt),
+      epochs: (h.length * (this.o.batchSize ?? BATCH_SIZE)) / this.o.train.length,
     };
+  }
+
+  /** 验证 loss 最低的里程碑（有快照可回）；还没有里程碑、重置或载入别的存档后为 null */
+  get best(): { step: number; loss: number } | null {
+    return this.bestSnapshot && { step: this.bestSnapshot.step, loss: this.bestSnapshot.loss };
+  }
+
+  /** 早停：回到验证 loss 最低的那一步（权重、Adam、历史）。没有快照或当前就是那一步时什么都不做 */
+  async restoreBest(): Promise<void> {
+    const best = this.bestSnapshot;
+    if (!best || best.step === this.lossHistory.length) return;
+    await this.restore(best.snapshot);
   }
 
   /**
@@ -241,6 +256,7 @@ export class Trainer {
 
   async restore(s: TrainerSnapshot): Promise<void> {
     await this.pause();
+    if (s !== this.bestSnapshot?.snapshot) this.bestSnapshot = null; // 别的存档：最好的那一步不再是这段历史里的
     await this.runBetweenSteps(async () => {
       const entries = Object.entries(this.params);
       const { weights, adamWeights } = tf.tidy(() => ({
@@ -287,6 +303,7 @@ export class Trainer {
       this.valHistory = [];
       this.ema = null;
       this.lastMilestoneStep = null;
+      this.bestSnapshot = null;
       this.stepTimes = [];
       this.elapsedBefore = 0;
       this.setState('idle');
@@ -347,6 +364,10 @@ export class Trainer {
       const valLoss = await this.evalValLoss(params);
       this.valHistory.push({ step, loss: valLoss });
       this.lastMilestoneStep = step;
+      // 比历史最低还低：留一份快照给「回到最好的一步」。CPU 后端第 0 步的权重副本和当前权重已经差了一步，这一次不留
+      if (params === this.params && (!this.bestSnapshot || valLoss < this.bestSnapshot.loss)) {
+        this.bestSnapshot = { step, loss: valLoss, snapshot: await this.snapshot() };
+      }
       await this.o.onMilestone?.({ step, valLoss });
     } finally {
       if (params !== this.params) Object.values(params).forEach((v) => v.dispose());
