@@ -3,7 +3,7 @@ import * as tf from '@tensorflow/tfjs-core';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { traceErrors, type Trace } from '../../explainer/timeline';
-import { createDataset, splitTrainVal } from '../../src/data';
+import { createDataset } from '../../src/data';
 import { overfitStatus } from '../../src/explain';
 import { MODEL_DEFAULTS, countParams, initParams } from '../../src/model';
 import { BATCH_SIZE, LEARNING_RATE } from '../../src/train';
@@ -34,7 +34,7 @@ test('训练 1500 步，每 50 步一个验证点，best 是验证 loss 的最�
 });
 
 test('每个里程碑一首样本，inTrain 等于「训练集原文里有这首诗」', () => {
-  const trainSet = new Set(splitTrainVal(ds.poems).train);
+  const trainSet = new Set(ds.trainPoems);
   expect(trace.samples.map((s) => s.step)).toEqual(trace.val.map((v) => v.step));
   for (const s of trace.samples) expect(s.inTrain).toBe(trainSet.has(s.text));
 });

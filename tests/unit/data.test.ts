@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import {
   BOS,
+  DATASETS,
   buildVocab,
   createDataset,
+  datasetFromSearch,
   decode,
   encode,
   loadDataset,
@@ -15,7 +17,7 @@ import {
 } from '../../src/data';
 import { mulberry32 } from '../../src/rng';
 
-const file: PoemsFile = JSON.parse(readFileSync('public/data/poems.json', 'utf8'));
+const file = JSON.parse(readFileSync('public/data/poems.json', 'utf8')) as PoemsFile & { poems: string[] };
 
 test('buildVocab 去重、按码点升序，最后一个是 <s>', () => {
   const vocab = buildVocab(['乙甲，。', '甲丙，。']);
@@ -121,4 +123,51 @@ test('validateCustomPoem 先报字表外的字符，再报字数', () => {
   expect(validateCustomPoem('okko床', stoi)).toEqual({ ok: false, error: '以下字符不在字表中：o、k' });
   expect(validateCustomPoem('床前明月光', stoi)).toEqual({ ok: false, error: '需要恰好 20 个汉字（当前 5 个）' });
   expect(validateCustomPoem('', stoi)).toEqual({ ok: false, error: '需要恰好 20 个汉字（当前 0 个）' });
+});
+
+const WUJUE = [
+  '白日依山尽，黄河入海流。欲穷千里目，更上一层楼。',
+  '春眠不觉晓，处处闻啼鸟。夜来风雨声，花落知多少。',
+  '红豆生南国，秋来发故枝。愿君多采撷，此物最相思。',
+  '空山不见人，但闻人语响。返景入深林，复照青苔上。',
+];
+
+test('createDataset：有 train 和 val 数组时直接用，不再按下标切分；description 写段数和唐宋各多少', () => {
+  const ds = createDataset({ ...file, poems: undefined, train: WUJUE.slice(0, 3), val: WUJUE.slice(3), tang: 3, song: 1 });
+  expect(ds.trainPoems).toEqual(WUJUE.slice(0, 3));
+  expect(ds.valPoems).toEqual(WUJUE.slice(3));
+  expect(ds.poems).toEqual(WUJUE);
+  expect(ds.train).toHaveLength(3);
+  expect(ds.val).toHaveLength(1);
+  expect(ds.description).toBe('4 段唐宋五言（唐 3 + 宋 1）');
+});
+
+test('createDataset：{ poems } 格式的 trainPoems/valPoems 和下标切分一致，description 写首数', () => {
+  const ds = createDataset(file);
+  expect(ds.trainPoems).toEqual(splitTrainVal(file.poems!).train);
+  expect(ds.valPoems).toEqual(splitTrainVal(file.poems!).val);
+  expect(ds.description).toBe(`${file.poems!.length} 首五言绝句`);
+});
+
+test('createDataset：train 或 val 为空时抛「至少」', () => {
+  expect(() => createDataset({ ...file, poems: undefined, train: [], val: WUJUE.slice(3) })).toThrow('至少');
+  expect(() => createDataset({ ...file, poems: undefined, train: WUJUE.slice(0, 3), val: [] })).toThrow('至少');
+});
+
+test('真实 wuyan.json 能建数据集，验证集不超过 1000 段', () => {
+  const large: PoemsFile = JSON.parse(readFileSync('public/data/wuyan.json', 'utf8'));
+  const ds = createDataset(large);
+  expect(ds.val.length).toBeLessThanOrEqual(1000);
+  expect(ds.train.length + ds.val.length).toBe(large.count);
+  expect(ds.description).toMatch(/^\d+ 段唐宋五言（唐 \d+ \+ 宋 \d+）$/);
+});
+
+test('datasetFromSearch：缺省和 wujue 是小数据集，wuyan 是大的，其他值按小的并提示', () => {
+  expect(datasetFromSearch('')).toEqual({ key: 'wujue', notices: [] });
+  expect(datasetFromSearch('?data=wujue&backend=webgl')).toEqual({ key: 'wujue', notices: [] });
+  expect(datasetFromSearch('?data=wuyan')).toEqual({ key: 'wuyan', notices: [] });
+  expect(datasetFromSearch('?data=foo')).toEqual({ key: 'wujue', notices: ['未知数据集 foo，已用唐诗五绝'] });
+  expect(datasetFromSearch('?data=')).toEqual({ key: 'wujue', notices: ['未知数据集（空值），已用唐诗五绝'] });
+  expect(DATASETS.wujue.file).toBe('data/poems.json');
+  expect(DATASETS.wuyan.file).toBe('data/wuyan.json');
 });

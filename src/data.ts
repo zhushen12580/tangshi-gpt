@@ -10,17 +10,37 @@ export interface PoemsFile {
   commit: string;
   license: string;
   count: number;
-  poems: string[];
+  poems?: string[]; // 小数据集：整首五绝，页面按下标 % 20 切分
+  train?: string[]; // 大数据集：脚本按诗切好的训练段和验证段
+  val?: string[];
+  tang?: number; // 大数据集里唐、宋各多少段
+  song?: number;
 }
 
 export interface Dataset {
-  poems: string[];
+  poems: string[]; // 全部文本，训练段在前
+  trainPoems: string[];
+  valPoems: string[];
+  description: string; // 「3672 首五言绝句」或「85938 段唐宋五言（唐 … + 宋 …）」
   vocab: string[];
   stoi: Map<string, number>;
   bosId: number;
   train: number[][];
   val: number[][];
   hash: string;
+}
+
+export type DatasetKey = 'wujue' | 'wuyan';
+export const DATASETS: Record<DatasetKey, { file: string; label: string }> = {
+  wujue: { file: 'data/poems.json', label: '唐诗五绝（小）' },
+  wuyan: { file: 'data/wuyan.json', label: '唐宋五言（大）' },
+};
+
+/** ?data= 缺省或 wujue 是小数据集，wuyan 是大的；其他值（包括写了参数但为空）按小的并提示 */
+export function datasetFromSearch(search: string): { key: DatasetKey; notices: string[] } {
+  const want = new URLSearchParams(search).get('data') ?? 'wujue';
+  if (want in DATASETS) return { key: want as DatasetKey, notices: [] };
+  return { key: 'wujue', notices: [`未知数据集${want ? ` ${want}` : '（空值）'}，已用唐诗五绝`] };
 }
 
 /** 字表 = 数据集里所有字符按码点升序，最后加 <s>（id = V−1） */
@@ -78,18 +98,27 @@ export function vocabHash(vocab: string[]): string {
 
 /**
  * 不能用的数据（HTTP 200 但内容不对）在这里就抛错，页面才会显示「重试」，而不是建模型时才出错：
- * 至少 2 首（训练集、验证集各至少一首），每首都是五绝，预设诗的字都在字表里
+ * 训练集、验证集各至少一首，每首都是五绝，预设诗的字都在字表里。
+ * 文件给了 train 和 val 就直接用（大数据集按诗切分，同一首诗的段在同一侧），否则按下标 % 20 切分
  */
 export function createDataset(file: PoemsFile): Dataset {
-  const poems: unknown = file?.poems;
-  if (!Array.isArray(poems) || poems.length < 2) throw new Error('数据集至少要有 2 首诗');
+  const presplit = Array.isArray(file?.train) && Array.isArray(file?.val);
+  const poems: unknown[] = presplit ? [...file.train!, ...file.val!] : Array.isArray(file?.poems) ? file.poems : [];
   const bad = poems.findIndex((p) => typeof p !== 'string' || !isWujue(p));
   if (bad >= 0) throw new Error(`数据集第 ${bad + 1} 首不是五言绝句`);
-  const vocab = buildVocab(file.poems);
+  const texts = poems as string[];
+  const { train: trainPoems, val: valPoems } = presplit ? { train: file.train!, val: file.val! } : splitTrainVal(texts);
+  if (trainPoems.length < 1 || valPoems.length < 1) throw new Error('数据集至少要有 2 首诗');
+  const vocab = buildVocab(texts);
   const stoi = new Map(vocab.map((c, i) => [c, i]));
   for (const { poem } of presets) encode(poem, stoi); // 字表外的字会抛「字符不在字表中」
-  const { train, val } = splitTrainVal(file.poems.map((p) => encode(p, stoi)));
-  return { poems: file.poems, vocab, stoi, bosId: vocab.length - 1, train, val, hash: vocabHash(vocab) };
+  const description = presplit
+    ? `${texts.length} 段唐宋五言（唐 ${file.tang ?? 0} + 宋 ${file.song ?? 0}）`
+    : `${texts.length} 首五言绝句`;
+  return {
+    poems: texts, trainPoems, valPoems, description, vocab, stoi, bosId: vocab.length - 1,
+    train: trainPoems.map((p) => encode(p, stoi)), val: valPoems.map((p) => encode(p, stoi)), hash: vocabHash(vocab),
+  };
 }
 
 export async function loadDataset(url = 'data/poems.json', fetchFn: typeof fetch = fetch): Promise<Dataset> {

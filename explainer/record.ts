@@ -2,7 +2,7 @@
 // 只在开发服务器上由 scripts/build-explainer.mjs 打开，结果放到 window.__result
 
 import { initBackend } from '../src/backend';
-import { decode, encode, loadDataset, splitTrainVal } from '../src/data';
+import { decode, encode, loadDataset } from '../src/data';
 import { MODEL_DEFAULTS, attentionMaps, countParams, nextTokenLogits } from '../src/model';
 import presets from '../src/presets.json';
 import { maskLogits, samplePoem } from '../src/sample';
@@ -43,7 +43,7 @@ async function record(): Promise<Trace> {
   const ds = await loadDataset('/data/poems.json');
   const cfg = { ...MODEL_DEFAULTS, vocabSize: ds.vocab.length };
   const ids = { bos: ds.bosId, comma: ds.stoi.get('，')!, period: ds.stoi.get('。')! };
-  const trainSet = new Set(splitTrainVal(ds.poems).train);
+  const trainSet = new Set(ds.trainPoems);
   const logits = (seq: number[]) => nextTokenLogits(trainer.params, cfg, seq);
 
   // 「白日依山尽，黄」后面猜「河」：温度 1，不加掩码
