@@ -6,7 +6,7 @@
 
 **在线体验：<https://zhushen12580.github.io/tangshi-gpt/>**（推荐 Chrome 或 Edge 113+，可以用上 WebGPU）
 
-**[1 分钟看懂原理](https://zhushen12580.github.io/tangshi-gpt/explainer.mp4)**（约 1 分半的动画，带普通话旁白和中文字幕；[文字版](public/explainer.txt)）
+**[1 分钟看懂原理](https://zhushen12580.github.io/tangshi-gpt/explainer.mp4)**（约 1 分半的动画，带普通话旁白和中文字幕，里面的数字都来自一次真实训练；[文字版](public/explainer.txt)）
 
 ![唐诗 GPT 用 WebGPU 训练到第 580 步：loss 曲线、验证 loss 圆点，以及每 50 步生成的诗](docs/images/demo.png)
 
@@ -192,6 +192,8 @@ CHINESE_POETRY_BASE='https://cdn.jsdelivr.net/gh/chinese-poetry/chinese-poetry@b
 完成后 `git status --porcelain public/data` 应该没有任何输出。来源和许可的详细信息见 [`public/data/NOTICE.txt`](public/data/NOTICE.txt)。
 
 ## 重新生成原理视频
+
+![原理视频里的四个画面：模型在朱丝栏信笺上一个字一个字写五绝，旁边是前 3 个候选；第 0 步时正确答案「河」的扣分 −ln(概率)；验证 loss 离开训练 loss 往上走，盖着「过拟合」的章；从「海」连回「尽」的注意力弧线，权重 1.00](docs/images/explainer.jpg)
 
 视频是 `explainer/video/` 里的一个 [HyperFrames](https://github.com/heygen-com/hyperframes) 项目，每个分镜一个 HTML 文件，用 GSAP 做动画。旁白用 Kokoro-82M v1.1-zh 在本地合成，每条字幕在屏幕上停留的时间跟着它的旁白走。
 
