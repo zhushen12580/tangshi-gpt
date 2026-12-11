@@ -5,9 +5,10 @@ import { initBackend } from '../src/backend';
 import { decode, encode, loadDataset } from '../src/data';
 import { MODEL_DEFAULTS, attentionMaps, countParams, nextTokenLogits } from '../src/model';
 import presets from '../src/presets.json';
+import { softmax, topK, type Candidate } from '../src/probs';
 import { maskLogits, samplePoem } from '../src/sample';
 import { BATCH_SIZE, LEARNING_RATE, Trainer, type TrainerSnapshot } from '../src/train';
-import { traceErrors, type Candidate, type Point, type Trace } from './timeline';
+import { traceErrors, type Point, type Trace } from './timeline';
 
 const STEPS = 1500;
 const SAMPLE_TEMPERATURE = 0.8; // 和页面滑块的默认值一样
@@ -22,19 +23,7 @@ declare global {
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
 const sig4 = (x: number) => Number(x.toPrecision(4)); // 概率可能很小（第 0 步约 0.03%），保留有效数字而不是小数位
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-
-/** softmax(logits / 温度)，先减最大值；被屏蔽（-Infinity）的字概率为 0 */
-function softmax(logits: Float32Array, temperature: number): number[] {
-  const scaled = Array.from(logits, (x) => x / temperature);
-  const max = scaled.reduce((a, b) => Math.max(a, b), -Infinity);
-  const e = scaled.map((x) => Math.exp(x - max));
-  const total = sum(e);
-  return e.map((x) => x / total);
-}
-
-/** 概率最高的 k 个字（概率为 0 的不算），概率不取整 */
-const top = (probs: number[], vocab: string[], k: number): Candidate[] =>
-  probs.map((p, i) => ({ char: vocab[i], p })).filter((c) => c.p > 0).sort((a, b) => b.p - a.p).slice(0, k);
+const top = topK; // 概率不取整
 const rounded = (cs: Candidate[]) => cs.map((c) => ({ char: c.char, p: sig4(c.p) }));
 
 async function record(): Promise<Trace> {
