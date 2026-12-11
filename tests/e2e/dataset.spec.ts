@@ -27,11 +27,38 @@ test('页头的数据集下拉框：缺省是小数据集，选大数据集会�
   await btn.click();
   await expect(btn).toHaveText('继续', { timeout: 60_000 });
 
-  // 选回小数据集：参数去掉
+  // 选回小数据集：训练过了会先确认，确认后参数去掉
+  page.once('dialog', (dialog) => dialog.accept());
   await select.selectOption({ label: '唐诗五绝（小）' });
   await expect(page).not.toHaveURL(/data=/);
   await waitReady(page);
   await expect(page.getByTestId('dataset-info')).toHaveText(/首五言绝句/);
+});
+
+test('训练过之后换数据集要先确认，取消就留在原数据集', async ({ page }) => {
+  await openApp(page, '?backend=webgl');
+  await waitReady(page);
+  const btn = page.getByTestId('start-toggle');
+  await btn.click();
+  await waitForStep(page, 1, 120_000);
+  await btn.click();
+  await expect(btn).toHaveText('继续', { timeout: 60_000 });
+
+  const select = page.getByTestId('dataset-select');
+  let message = '';
+  page.once('dialog', (dialog) => {
+    message = dialog.message();
+    return dialog.dismiss();
+  });
+  await select.selectOption({ label: '唐宋五言（大）' });
+  await expect.poll(() => message).toBe('确定换数据集？页面会重新加载，当前训练进度会清空，存档不受影响。');
+  await expect(page).not.toHaveURL(/data=/);
+  await expect(select.locator('option:checked')).toHaveText('唐诗五绝（小）');
+  await expect(page.getByTestId('step')).toHaveText(/^[1-9]\d*$/); // 训练进度还在
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await select.selectOption({ label: '唐宋五言（大）' });
+  await expect(page).toHaveURL(/data=wuyan/);
 });
 
 test('?seed= 让两次打开的第 1 步 loss 相同，并在页头显示种子', async ({ page }) => {

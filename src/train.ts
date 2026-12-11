@@ -104,8 +104,12 @@ export class Trainer {
     return this.bestSnapshot && { step: this.bestSnapshot.step, loss: this.bestSnapshot.loss };
   }
 
-  /** 早停：回到验证 loss 最低的那一步（权重、Adam、历史）。没有快照或当前就是那一步时什么都不做 */
+  /**
+   * 早停：回到验证 loss 最低的那一步（权重、Adam、历史）。没有快照或当前就是那一步时什么都不做。
+   * 先暂停再看快照：正在做的里程碑可能正好产生新的最好点，先读快照会退回旧的那个、还把新的丢掉（review 发现）
+   */
   async restoreBest(): Promise<void> {
+    await this.pause();
     const best = this.bestSnapshot;
     if (!best || best.step === this.lossHistory.length) return;
     await this.restore(best.snapshot);

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, waitForStep, waitReady } from './helpers';
+import { num, openApp, waitForStep, waitReady } from './helpers';
 
 test('猜下一个字面板：默认前文的标准答案、不在数据集的前文、字表外的字、随训练刷新；图例里有三条基线', async ({ page }) => {
   await openApp(page, '?backend=webgl');
@@ -40,10 +40,13 @@ test('猜下一个字面板：默认前文的标准答案、不在数据集的�
   await btn.click();
   await expect(btn).toHaveText('继续', { timeout: 60_000 });
 
-  // 轮数 = 步数 × 64 / 训练集大小；第 50 步就是验证 loss 最低的那步，「回到最好的一步」不可点
+  // 轮数 = 步数 × 64 / 训练集大小。第 50 步就是验证 loss 最低的那步：停在第 50 步时「回到最好的一步」不可点；
+  // 暂停落在第 51 步里时，那一步会在后台做完，这时当前步已经过了最好的那步，按钮可点
   await expect(page.getByTestId('epochs')).toHaveText(/^0\.\d$/);
   const restoreBest = page.getByTestId('restore-best');
-  await expect(restoreBest).toBeDisabled();
+  await page.waitForTimeout(3_000); // 让后台那一步做完
+  if ((await num(page, 'step')) === 50) await expect(restoreBest).toBeDisabled();
+  else await expect(restoreBest).toBeEnabled();
 
   // 再练几步（验证 loss 没有新的里程碑，最好的仍是第 50 步）：可以点，点了就回到第 50 步
   await btn.click();

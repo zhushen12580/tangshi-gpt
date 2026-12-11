@@ -53,11 +53,17 @@ const NAN_MESSAGE = '训练出现数值异常（NaN），已暂停。可点「�
 let samples: SampleRecord[] = [];
 renderSamples($('samples'), samples);
 
-// 数据集：?data= 选小的（缺省）或大的；下拉框换数据集就带着参数重新加载页面，其他参数保留
+// 数据集：?data= 选小的（缺省）或大的；下拉框换数据集就带着参数重新加载页面，其他参数保留。
+// 训练过之后要先确认（和「重置」一样），取消就把下拉框拨回去
 const { key: datasetKey, notices: datasetNotices } = datasetFromSearch(location.search);
 const datasetSelect = $('dataset-select') as HTMLSelectElement;
 datasetSelect.replaceChildren(...Object.entries(DATASETS).map(([key, d]) => new Option(d.label, key, false, key === datasetKey)));
+let trainedSteps = () => 0; // trainer 建好后换成它的步数
 datasetSelect.addEventListener('change', () => {
+  if (trainedSteps() > 0 && !confirm('确定换数据集？页面会重新加载，当前训练进度会清空，存档不受影响。')) {
+    datasetSelect.value = datasetKey;
+    return;
+  }
   const url = new URL(location.href);
   if (datasetSelect.value === 'wujue') url.searchParams.delete('data');
   else url.searchParams.set('data', datasetSelect.value);
@@ -247,6 +253,7 @@ Promise.all([backendReady, loadDatasetWithRetry()])
         }
       },
     });
+    trainedSteps = () => trainer.lossHistory.length;
     queueDraw(); // 先按实际尺寸画一次空画布
     addEventListener('resize', queueDraw);
     // 里程碑（验证、采样）期间没有 onStep，「已训练」也要继续走字

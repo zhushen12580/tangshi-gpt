@@ -11,7 +11,7 @@ export default defineConfig({
       provider: 'v8',
       include: [
         'src/data.ts', 'src/model.ts', 'src/sample.ts', 'src/train.ts', 'src/checkpoint.ts',
-        'src/baselines.ts', 'src/rng.ts',
+        'src/baselines.ts', 'src/probs.ts', 'src/rng.ts',
       ],
       thresholds: { lines: 80 },
     },

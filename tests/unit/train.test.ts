@@ -494,3 +494,17 @@ test('载入别的快照后最好快照清掉；stats().epochs = 步数 × batch
   await t.restore(snapshot);
   expect(t.best).toBeNull();
 });
+
+test('里程碑进行中点「回到最好的一步」：先等里程碑做完再看哪一步最好，不会退回旧的最好点（review 发现）', async () => {
+  let restored: Promise<void> | undefined;
+  const t: Trainer = make({ onMilestoneStart: (step) => { if (step === 50) restored = t.restoreBest(); } });
+  const losses = [3, 2]; // 第 0 步 3，第 50 步 2：第 50 步的里程碑会产生新的最好点
+  vi.spyOn(t, 'evalValLoss').mockImplementation(async () => losses.shift() ?? 9);
+  t.start();
+  await vi.waitFor(() => expect(restored).toBeDefined(), { timeout: 20_000 });
+  await restored;
+  expect(t.state).toBe('paused');
+  expect(t.stats().step).toBe(50);
+  expect(t.valHistory.map((v) => v.step)).toEqual([0, 50]);
+  expect(t.best).toEqual({ step: 50, loss: 2 });
+});
