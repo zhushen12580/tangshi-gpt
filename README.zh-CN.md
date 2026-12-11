@@ -4,6 +4,8 @@
 
 [English](README.md) | 简体中文
 
+[![GitHub stars](https://img.shields.io/github/stars/zhushen12580/tangshi-gpt?style=social)](https://github.com/zhushen12580/tangshi-gpt)
+
 **在线体验：<https://zhushen12580.github.io/tangshi-gpt/>**（推荐 Chrome 或 Edge 113+，可以用上 WebGPU）
 
 **[1 分钟看懂原理](https://zhushen12580.github.io/tangshi-gpt/explainer.mp4)**（约 1 分半的动画，带普通话旁白和中文字幕，里面的数字都来自一次真实训练；[文字版](public/explainer.txt)）
@@ -215,6 +217,10 @@ npm run build:explainer-video
 ## 拿来上课
 
 [`docs/teaching.md`](docs/teaching.md) 是教师指南：45 分钟的课堂流程、三个实验、讨论题，以及这个页面专门针对的几个常见误解。
+
+## 点个 Star
+
+如果这个页面帮你看懂了 GPT 是怎么学的，或者你拿它上过课，请**[给仓库点个 ⭐ Star](https://github.com/zhushen12580/tangshi-gpt)**。Star 多了，更多学生和老师才能找到它。
 
 ## 许可证
 

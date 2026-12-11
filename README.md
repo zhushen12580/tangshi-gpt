@@ -4,6 +4,8 @@ Train a ~1M-parameter GPT from random weights in your browser, and watch its poe
 
 English | [简体中文](README.zh-CN.md)
 
+[![GitHub stars](https://img.shields.io/github/stars/zhushen12580/tangshi-gpt?style=social)](https://github.com/zhushen12580/tangshi-gpt)
+
 **Live demo: https://zhushen12580.github.io/tangshi-gpt/** (Chrome or Edge 113+ recommended for WebGPU)
 
 **[How it works in 1 minute](https://zhushen12580.github.io/tangshi-gpt/explainer.mp4)** (an 89-second animation with Mandarin narration and Chinese captions; every figure in it comes from a real training run; [transcript](public/explainer.txt))
@@ -215,6 +217,10 @@ The first command records a real 1500-step training run to `explainer/trace.json
 ## Teaching with it
 
 [`docs/teaching.md`](docs/teaching.md) (in Chinese) has a 45-minute lesson plan, three experiments, discussion questions and the common misconceptions the page is designed to confront.
+
+## Give it a star
+
+If the page helped you, or you used it in a class, please **[give the repository a ⭐ star](https://github.com/zhushen12580/tangshi-gpt)**. Stars help other learners and teachers find it.
 
 ## License
 
