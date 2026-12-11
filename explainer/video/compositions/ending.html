@@ -1,0 +1,79 @@
+<template>
+  <!-- 片尾：一句话和网址就是这一镜的字幕（字幕层不再重复），最后盖章 -->
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    #e-stage {
+      position: absolute;
+      inset: 0;
+    }
+    #e-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 380px;
+      display: flex;
+      justify-content: center;
+      font-size: 112px;
+      line-height: 1;
+    }
+    #e-line span {
+      display: inline-block;
+    }
+    #e-site {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 560px;
+      text-align: center;
+      font-size: 58px;
+      color: var(--cinnabar);
+      letter-spacing: 0.01em;
+    }
+    #e-brush {
+      position: absolute;
+      left: 610px;
+      top: 650px;
+      width: 700px;
+      height: 26px;
+    }
+    #e-seal {
+      left: 1604px;
+      top: 352px;
+      width: 120px;
+      height: 120px;
+      font-size: 50px;
+      writing-mode: vertical-rl;
+      padding: 10px;
+    }
+  </style>
+  <div id="root" data-composition-id="ending" data-width="1920" data-height="1080">
+    <div id="e-stage">
+      <div id="e-line" class="wk"></div>
+      <div id="e-site" class="num"></div>
+      <svg id="e-brush" viewBox="0 0 800 30" preserveAspectRatio="none">
+        <path fill="#c0392b" fill-opacity="0.85" d="M2 15 C140 6 420 2 798 11 C801 15 799 21 788 23 C430 27 150 29 8 26 C0 23 -1 18 2 15 Z" />
+      </svg>
+      <div id="e-seal" class="seal">唐诗</div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const { D, el, host, ink, stamp } = EX;
+      const H = host('ending');
+      const tl = gsap.timeline({ paused: true });
+      const [line] = D.timeline.scenes.at(-1).captions[0].text.split('：');
+      const chars = [...line].map((c) => el('span', {}, document.getElementById('e-line'), c));
+      document.getElementById('e-site').textContent = D.site;
+
+      chars.forEach((c, i) => ink(tl, c, 0.3 + i * 0.06, 0.5));
+      const site = H.say(8, 0, 0.6);
+      tl.fromTo('#e-site', { opacity: 0, filter: 'blur(10px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.35, ease: 'power2.out' }, site);
+      tl.fromTo('#e-brush', { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.5, ease: 'power3.out' }, site + 0.2);
+      stamp(tl, '#e-seal', site + 0.6, -6);
+      window.__timelines['ending'] = tl;
+    })();
+  </script>
+</template>

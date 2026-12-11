@@ -2,6 +2,7 @@
 
 import { guessCount, overfitStatus } from '../src/explain';
 import { MODEL_DEFAULTS } from '../src/model';
+import { emaSeries } from '../src/ui/lossChart';
 import { formatPercent, type Candidate } from '../src/probs';
 import { isWujue } from '../src/sample';
 import presets from '../src/presets.json';
@@ -78,22 +79,24 @@ export function traceErrors(t: Trace): string[] {
 
 // ---- 分镜和字幕：规格「原理视频 · 分镜与字幕」，{} 里的数一律从 trace 或代码取 ----
 
-export const TITLE = '唐诗 GPT：1 分钟看懂它怎么学会写诗';
+export const TITLE = '唐诗 GPT：它是怎么学会写诗的？';
 export const SITE = 'zhushen12580.github.io/tangshi-gpt';
 export const BACKEND_LABEL = { webgpu: 'WebGPU', webgl: 'WebGL' } as const;
 const MOTIFS = ['月', '秋风', '江', '花', '酒'];
 const CAPTION_MIN = 2; // 每条字幕至少显示的秒数
-// 每条显示 max(CAPTION_MIN, 字数 / 字速) 秒。先按 7.5 字/秒排（计划的 7 总长 91.7 秒超了 90）；
-// 重录后字幕变长、超过 90 秒时，再按规格下限 8 字/秒排（review 发现 F-b4ea32f7f59f）
-const CHARS_PER_SECOND = [7.5, 8];
-const DURATION = { min: 60, max: 90 }; // 总长（秒）
-export const FPS = 30; // 视频帧率，render.ts 按 i / FPS 秒画第 i 帧
+const CHARS_PER_SECOND = 7.5;
+const MIN_DURATION = 60; // 总长下限（秒）
+export const FPS = 30; // 视频帧率，HyperFrames 按 i / FPS 秒画第 i 帧
+export const VOICE_LEAD = 0.2; // 字幕出现后多少秒旁白开口
+const VOICE_TAIL = 0.6; // 旁白说完后，至少再给观众多少秒看这一条字幕
 export const TRANSITION = 0.5; // 分镜之间的过渡秒数
 export const PEAK_ROW = 10; // 注意力分镜看第 10 位「海」那一行
 
 export interface Caption { text: string; start: number; end: number }
 export interface Scene { id: number; name: string; start: number; end: number; captions: Caption[] }
 export interface Timeline { scenes: Scene[]; duration: number }
+/** explainer/voice.json：每条字幕的念法和合成出来的旁白秒数，由 npm run build:explainer-video 写 */
+export interface Voice { voice: string; speed: number; lines: { text: string; seconds: number }[] }
 
 const f2 = (x: number) => x.toFixed(2);
 const nll = (p: number) => f2(-Math.log(p));
@@ -125,11 +128,16 @@ function guessResult(t: Trace): string {
   return `练到第 ${t.best.step} 步，${prob}，${cost}${why}。`;
 }
 
+/** 最好模型之前（含）的样本里出现过的意象 */
+const motifsOf = (t: Trace) => MOTIFS.filter((m) => t.samples.some((s) => s.step <= t.best.step && s.text.includes(m)));
+/** 最好模型之后第一首和训练集原文一样的样本 */
+const copyOf = (t: Trace) => t.samples.find((s) => s.step > t.best.step && s.inTrain);
+
 /** 每个分镜的字幕文字，按规格的分镜表填数 */
 function sceneTexts(t: Trace): [string, string[]][] {
   const { meta, best, guess } = t;
-  const motifs = MOTIFS.filter((m) => t.samples.some((s) => s.step <= best.step && s.text.includes(m)));
-  const copy = t.samples.find((s) => s.step > best.step && s.inTrain);
+  const motifs = motifsOf(t);
+  const copy = copyOf(t);
   const peak = attentionPeak(t);
   const [low, high] = t.temperature;
   return [
@@ -166,31 +174,85 @@ function sceneTexts(t: Trace): [string, string[]][] {
 }
 
 /**
- * 字幕依次出现，每条 max(CAPTION_MIN, 字数 / rate) 秒；分镜之间过渡 TRANSITION 秒。
- * 都按整帧排、向上取整，时刻写成「帧号 / FPS」，和渲染时第 i 帧的 i / FPS 完全相同：
- * 按每秒 8 字排时一个字 3.75 帧，按实数秒排会让字幕少 1 帧（verify 发现 F-a74aa2f447ad）
+ * 字幕依次出现，每条 max(CAPTION_MIN, 字数 / 字速, 旁白秒数 + 前后留白) 秒；分镜之间过渡 TRANSITION 秒。
+ * 都按整帧排、向上取整，时刻写成「帧号 / FPS」，和渲染时第 i 帧的 i / FPS 完全相同。
  */
-function layout(texts: [string, string[]][], rate: number): Timeline {
+function layout(texts: [string, string[]][], voice: number[]): Timeline {
   const toFrames = (seconds: number) => Math.ceil(seconds * FPS - 1e-9); // 1e-9：整帧的秒数乘回来可能多出一点浮点误差
   let at = -toFrames(TRANSITION);
+  let k = 0;
   const scenes = texts.map(([name, captionTexts], id) => {
     const start = (at += toFrames(TRANSITION)) / FPS;
-    const captions = captionTexts.map((text) =>
-      ({ text, start: at / FPS, end: (at += toFrames(Math.max(CAPTION_MIN, [...text].length / rate))) / FPS }));
+    const captions = captionTexts.map((text) => {
+      const seconds = Math.max(CAPTION_MIN, [...text].length / CHARS_PER_SECOND, (voice[k++] ?? -Infinity) + VOICE_LEAD + VOICE_TAIL);
+      return { text, start: at / FPS, end: (at += toFrames(seconds)) / FPS };
+    });
     return { id, name, start, end: at / FPS, captions };
   });
   return { scenes, duration: at / FPS };
 }
 
-/** 按 CHARS_PER_SECOND 依次试，用第一个不超过 90 秒的；怎么排都不在 60–90 秒内就报错，渲染命令以非 0 退出，不写视频 */
-export function buildTimeline(t: Trace): Timeline {
+/** 每条字幕的念法，按出现顺序 */
+export const narration = (t: Trace): string[] => sceneTexts(t).flatMap(([, captions]) => captions.map(spoken));
+
+/**
+ * 总时长由字幕阅读时间、旁白和分镜过渡决定。voice 的念法要和现在的字幕一一对上。
+ */
+export function buildTimeline(t: Trace, voice?: Voice): Timeline {
   const texts = sceneTexts(t);
-  const tl = CHARS_PER_SECOND.map((rate) => layout(texts, rate)).find((x) => x.duration <= DURATION.max);
-  if (!tl) throw new Error(`字幕按每秒 ${CHARS_PER_SECOND.at(-1)} 字排也超过 ${DURATION.max} 秒：只能删减不含数字的字幕，不能改数字`);
-  if (tl.duration < DURATION.min) throw new Error(`字幕总长 ${tl.duration.toFixed(1)} 秒，不到 ${DURATION.min} 秒`);
+  const lines = narration(t);
+  if (voice && (voice.lines.length !== lines.length || voice.lines.some((v, i) => v.text !== lines[i]))) {
+    throw new Error('explainer/voice.json 和现在的字幕对不上：重新运行 npm run build:explainer-video');
+  }
+  const seconds = voice?.lines.map((v) => v.seconds) ?? [];
+  const tl = layout(texts, seconds);
+  if (tl.duration < MIN_DURATION) throw new Error(`字幕总长 ${tl.duration.toFixed(1)} 秒，不到 ${MIN_DURATION} 秒`);
   return tl;
 }
 
 /** 文字版：片名，再按分镜写名称和字幕（不含 BOM，写文件时再加） */
 export const transcript = (t: Trace): string =>
   [TITLE, ...buildTimeline(t).scenes.map((s) => `【${s.name}】\n${s.captions.map((c) => c.text).join('\n')}`)].join('\n\n') + '\n';
+
+/**
+ * 字幕的念法：旁白（Kokoro + misaki 中文 G2P）只会念汉字、数字和标点，数字由 cn2an 转成中文读法。
+ * 括号里的数、公式和网址只看不念；英文只留「GPT」，按字母念（scripts/explainer-assets.py）
+ */
+export const spoken = (text: string): string => text
+  .replace(/：https?:\/\/\S+|：[\w.-]+\.github\.io\/\S+/, '。')
+  .replace(/<s>（开头记号）/g, '开头记号')
+  .replace(/（[\w.-]+，\d+ 步）/g, '')
+  .replace(/扣分 loss = −ln\(概率\) ≈ /g, '扣分大约')
+  .replace(/loss ≈ ln \d+ ≈ /g, '扣分大约是')
+  .replace(/loss/g, '扣分')
+  .replace(/≈ ?/g, '大约')
+  .replace(/（[\d.]+）/g, '')
+  .replace(/ /g, '');
+
+/**
+ * 视频页面（explainer/video/）要的全部数据，写成 data.js 里的 window.EXPLAINER。
+ * 画面上的百分数在这里用和字幕相同的 formatPercent 写好（shown），两边显示的数一致
+ */
+export function videoData(t: Trace, voice: Voice) {
+  const peak = attentionPeak(t);
+  const shown = <T extends { p: number }>(c: T) => ({ ...c, shown: formatPercent(c.p) });
+  const guess = (g: Trace['guess']['step0']) => ({ ...shown(g), top: g.top.map(shown) });
+  return {
+    timeline: buildTimeline(t, voice),
+    voice: { lead: VOICE_LEAD, seconds: voice.lines.map((v) => v.seconds) },
+    meta: { ...t.meta, backend: BACKEND_LABEL[t.meta.backend] },
+    site: SITE,
+    loss: t.loss,
+    ema: emaSeries(t.loss).map((x) => Math.round(x * 1000) / 1000),
+    val: t.val,
+    best: t.best,
+    guessCount: { start: t.meta.vocab, best: guessCount(t.best.loss) },
+    samples: t.samples,
+    motifs: motifsOf(t),
+    copy: copyOf(t) ?? null,
+    demo: { text: t.demo.text, top: t.demo.top.map((cs) => cs.map(shown)) },
+    guess: { ...t.guess, step0: guess(t.guess.step0), best: guess(t.guess.best) },
+    temperature: t.temperature.map((e) => ({ ...e, top: e.top.map(shown), restShown: formatPercent(e.rest) })),
+    attention: { ...peak, row: PEAK_ROW, tokens: attentionTokens().slice(0, PEAK_ROW + 2), weights: t.attention[peak.layer][peak.head][PEAK_ROW] },
+  };
+}

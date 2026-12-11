@@ -1,0 +1,124 @@
+<template>
+  <!-- 片头。第二条字幕出现后留 0.6 秒再画曲线，e2e 在这段里比较字幕和播放控件的位置 -->
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    #t-stage {
+      position: absolute;
+      inset: 0;
+    }
+    #t-title {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 292px;
+      display: flex;
+      justify-content: center;
+      align-items: baseline;
+      gap: 40px;
+      line-height: 1;
+    }
+    #t-tang {
+      font-size: 250px;
+    }
+    #t-gpt {
+      font-size: 150px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    #t-brush {
+      position: absolute;
+      left: 560px;
+      top: 596px;
+      width: 800px;
+      height: 30px;
+    }
+    #t-sub {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 660px;
+      text-align: center;
+      font-size: 60px;
+      color: var(--ink-2);
+    }
+    #t-seal {
+      left: 1418px;
+      top: 318px;
+      width: 124px;
+      height: 124px;
+      font-size: 46px;
+      padding: 14px;
+      line-height: 1.05;
+      writing-mode: vertical-rl;
+    }
+    #t-run {
+      position: absolute;
+      left: 460px;
+      top: 800px;
+      width: 1000px;
+      height: 150px;
+      overflow: visible;
+    }
+    #t-run-label {
+      position: absolute;
+      left: 1486px;
+      top: 912px;
+      font-size: 34px;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    #t-run-start {
+      position: absolute;
+      right: 1484px;
+      top: 800px;
+      font-size: 32px;
+      color: var(--ink-2);
+      white-space: nowrap;
+    }
+  </style>
+  <div id="root" data-composition-id="title" data-width="1920" data-height="1080">
+    <div id="t-stage">
+      <div id="t-title"><span id="t-tang" class="wk">唐诗</span><span id="t-gpt">GPT</span></div>
+      <svg id="t-brush" viewBox="0 0 800 30" preserveAspectRatio="none">
+        <path fill="#c0392b" d="M2 15 C140 6 420 2 798 11 C801 15 799 21 788 23 C430 27 150 29 8 26 C0 23 -1 18 2 15 Z" />
+      </svg>
+      <div id="t-sub" class="wk">它是怎么学会写诗的？</div>
+      <div id="t-seal" class="seal">真实训练</div>
+      <div id="t-run-start">训练 loss</div>
+      <svg id="t-run" viewBox="0 0 1000 150"></svg>
+      <div id="t-run-label" class="num"></div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const { D, el, host, stamp, exit } = EX;
+      const H = host('title');
+      const tl = gsap.timeline({ paused: true });
+
+      // 片名和副标题第 0 帧就在（对话框里没播放时显示的就是这一帧）；朱砂笔触和印章随后落下
+      tl.fromTo('#t-brush', { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.42, ease: 'power3.out' }, 0.12);
+      stamp(tl, '#t-seal', 0.3, -5);
+
+      // 第二条字幕开始后，在下面用这次训练真实的训练 loss（EMA）一笔画过去
+      const ema = D.ema;
+      const lo = Math.min(...ema);
+      const hi = Math.max(...ema);
+      const pts = ema.map((v, i) => `${((i / (ema.length - 1)) * 1000).toFixed(1)},${(10 + ((hi - v) / (hi - lo)) * 130).toFixed(1)}`);
+      const run = document.getElementById('t-run');
+      const line = el('path', { d: `M${pts.join('L')}`, fill: 'none', stroke: '#1f1a17', 'stroke-width': 5, 'stroke-linecap': 'round', pathLength: 1, 'stroke-dasharray': 1 }, run);
+      const dot = el('circle', { cx: 1000, cy: pts.at(-1).split(',')[1], r: 8, fill: '#c0392b' }, run);
+      document.getElementById('t-run-label').textContent = `${D.meta.steps} 步 · ${D.meta.backend}`;
+      const draw = H.cap(0, 1) + 0.6;
+      tl.fromTo('#t-run-start', { opacity: 0 }, { opacity: 1, duration: 0.3 }, draw);
+      tl.fromTo(line, { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.4, ease: 'power2.inOut' }, draw);
+      tl.fromTo(dot, { opacity: 0, scale: 0, transformOrigin: '50% 50%' }, { opacity: 1, scale: 1, duration: 0.3, ease: 'back.out(2)' }, draw + 1.35);
+      tl.fromTo('#t-run-label', { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.25 }, draw + 1.45);
+
+      exit(tl, '#t-stage', H.end(0), 0.3);
+      window.__timelines['title'] = tl;
+    })();
+  </script>
+</template>

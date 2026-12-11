@@ -1,0 +1,6 @@
+# scripts/explainer-assets.py 的依赖（Python 3.10+）：pip install -r scripts/explainer-requirements.txt
+kokoro-onnx==0.6.1
+misaki[zh]==0.9.4
+soundfile==0.14.0
+fonttools==4.69.1
+brotli==1.2.1

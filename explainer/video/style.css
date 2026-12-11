@@ -1,0 +1,83 @@
+/* 宣纸、墨、朱砂：同 src/style.css 的配色。字体由构建脚本按用到的字子集化 */
+@font-face {
+  font-family: 'WenKai';
+  src: url('assets/fonts/wenkai.woff2') format('woff2');
+  font-weight: 500;
+}
+@font-face {
+  font-family: 'Noto Serif SC';
+  src: url('assets/fonts/serif.woff2') format('woff2');
+  font-weight: 200 900;
+}
+
+:root {
+  --paper: #f5efe0;
+  --sheet: #faf6ec;
+  --ink: #1f1a17;
+  --ink-2: rgba(31, 26, 23, 0.62);
+  --ink-3: rgba(31, 26, 23, 0.22);
+  --wash: rgba(31, 26, 23, 0.07);
+  --cinnabar: #c0392b;
+  --cinnabar-wash: rgba(192, 57, 43, 0.16);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Noto Serif SC', serif;
+}
+
+.wk {
+  font-family: 'WenKai', 'Noto Serif SC', serif;
+  font-weight: 500;
+}
+
+.num {
+  font-family: 'Noto Serif SC', serif;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* 印章：朱砂底、白字，四角略圆 */
+.seal {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  background: var(--cinnabar);
+  color: var(--paper);
+  border-radius: 6px;
+  font-family: 'WenKai', serif;
+  line-height: 1;
+  box-shadow: inset 0 0 0 5px var(--cinnabar), inset 0 0 0 8px rgba(245, 239, 224, 0.85);
+}
+
+/* 诗笺：比纸面亮一点的长条 */
+.slip {
+  position: absolute;
+  background: var(--sheet);
+  box-shadow: 0 1px 0 var(--ink-3), 0 14px 30px -18px rgba(31, 26, 23, 0.35);
+}
+
+/* 纸面：一层很淡的纤维纹理，四周略暗；静止不动 */
+#paper {
+  position: absolute;
+  inset: 0;
+  background-color: var(--paper);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.09' numOctaves='3' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.33 0 0 0 0 0.2 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse 75% 70% at 50% 46%, rgba(255, 252, 244, 0.55), rgba(255, 252, 244, 0) 70%),
+    radial-gradient(ellipse 90% 85% at 50% 50%, rgba(0, 0, 0, 0) 60%, rgba(110, 80, 40, 0.12) 100%);
+}
+
+#captions {
+  z-index: 10;
+}
