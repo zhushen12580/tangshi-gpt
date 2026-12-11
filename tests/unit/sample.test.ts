@@ -1,12 +1,15 @@
 import { expect, test, vi } from 'vitest';
 import {
+  copiedLines,
   formatMeta,
   isWujue,
   maskLogits,
   MAX_SAMPLES,
+  poemLines,
   pushSample,
   sampleFromLogits,
   samplePoem,
+  trainLineSet,
   type SampleRecord,
   type TokenIds,
 } from '../../src/sample';
@@ -135,4 +138,14 @@ test('formatMeta：步数、验证 loss、自动/手动、温度、约束/自由
   expect(formatMeta({ ...rec(100), temperature: 1.5, constrained: false })).toBe(
     '第 100 步 · 验证 loss 5.432 · 自动 · 温度 1.5 · 自由',
   );
+});
+
+test('poemLines、trainLineSet、copiedLines：按 5 字一行判断哪些行抄自训练集', () => {
+  const poem = '白日依山尽，黄河入海流。欲穷千里目，更上一层楼。';
+  expect(poemLines(poem)).toEqual(['白日依山尽', '黄河入海流', '欲穷千里目', '更上一层楼']);
+  const lines = trainLineSet([poem, '春眠不觉晓，处处闻啼鸟。夜来风雨声，花落知多少。']);
+  expect(lines.size).toBe(8);
+  expect(copiedLines(poem, lines)).toEqual([true, true, true, true]);
+  expect(copiedLines('白日依山尽，黄河入海流。欲穷千里目，更上一层梯。', lines)).toEqual([true, true, true, false]);
+  expect(copiedLines('床前明月光，疑是地上霜。举头望明月，低头思故乡。', lines)).toEqual([false, false, false, false]);
 });
