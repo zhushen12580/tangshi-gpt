@@ -14,6 +14,9 @@ export interface SampleRecord {
   manual: boolean;
   text: string;
   formatOk: boolean;
+  theme?: string; // 下面三个只在「立即生成」填了主题或藏头时才有；旧存档里没有
+  acrostic?: string;
+  related?: string[];
 }
 
 export const MAX_SAMPLES = 200;
@@ -55,15 +58,22 @@ export function sampleFromLogits(logits: Float32Array, temperature: number, rng:
   return last; // 浮点误差让 r 没减到负数时，取最后一个概率不为 0 的下标
 }
 
-/** 从 [<s>] 开始自回归生成 24 个 id（不含 <s>） */
+/** forced 指定了这一位就只留那个字；否则把 bias 加上去（被屏蔽的 -Infinity 加多少还是 -Infinity） */
+function steer(logits: Float32Array, pos: number, bias?: Float32Array, forced?: Map<number, number>): Float32Array {
+  const id = forced?.get(pos);
+  if (id !== undefined) return logits.map((_, i) => (i === id ? 0 : -Infinity));
+  return bias ? logits.map((x, i) => x + bias[i]) : logits;
+}
+
+/** 从 [<s>] 开始自回归生成 24 个 id（不含 <s>）；bias 是主题加分，forced 是藏头（位置 → 字） */
 export async function samplePoem(
   nextLogits: (ids: number[]) => Promise<Float32Array>,
   ids: TokenIds,
-  opts: { temperature: number; constrain: boolean; rng?: () => number },
+  opts: { temperature: number; constrain: boolean; rng?: () => number; bias?: Float32Array; forced?: Map<number, number> },
 ): Promise<number[]> {
   let seq = [ids.bos];
   for (let pos = 0; pos < POEM_LEN; pos++) {
-    const logits = maskLogits(await nextLogits(seq), pos, ids, opts.constrain);
+    const logits = steer(maskLogits(await nextLogits(seq), pos, ids, opts.constrain), pos, opts.bias, opts.forced);
     seq = [...seq, sampleFromLogits(logits, opts.temperature, opts.rng)];
     await new Promise((r) => setTimeout(r, 0)); // 每个字之后让出主线程：CPU 后端一首诗要几秒，期间点击也要能响应
   }
@@ -84,7 +94,8 @@ export function pushSample(list: SampleRecord[], rec: SampleRecord): SampleRecor
 /** 验证 loss 为 null：手动记录是还没有验证点（—），自动记录是这个里程碑的验证 loss 还在算 */
 export function formatMeta(r: SampleRecord): string {
   const val = r.valLoss !== null ? r.valLoss.toFixed(3) : r.manual ? '—' : '计算中…';
-  return `第 ${r.step} 步 · 验证 loss ${val} · ${r.manual ? '手动' : '自动'} · 温度 ${r.temperature.toFixed(1)} · ${r.constrained ? '约束' : '自由'}`;
+  const prompt = `${r.theme ? ` · 主题 ${r.theme}` : ''}${r.acrostic ? ` · 藏头 ${r.acrostic}` : ''}`;
+  return `第 ${r.step} 步 · 验证 loss ${val} · ${r.manual ? '手动' : '自动'} · 温度 ${r.temperature.toFixed(1)} · ${r.constrained ? '约束' : '自由'}${prompt}`;
 }
 
 /** 去掉标点后每 5 个字一行（五绝是 4 行） */
