@@ -58,11 +58,16 @@ export function sampleFromLogits(logits: Float32Array, temperature: number, rng:
   return last; // 浮点误差让 r 没减到负数时，取最后一个概率不为 0 的下标
 }
 
-/** forced 指定了这一位就只留那个字；否则把 bias 加上去（被屏蔽的 -Infinity 加多少还是 -Infinity） */
-function steer(logits: Float32Array, pos: number, bias?: Float32Array, forced?: Map<number, number>): Float32Array {
-  const id = forced?.get(pos);
+/**
+ * forced 指定了这一位就只留那个字；否则把 bias 加上去（被屏蔽的 -Infinity 加多少还是 -Infinity）。
+ * 已经写过的字不再加分：固定加分会让常见的字满篇重复（「秋秋秋」），用过一次就够了
+ */
+function steer(logits: Float32Array, seq: number[], bias?: Float32Array, forced?: Map<number, number>): Float32Array {
+  const id = forced?.get(seq.length - 1);
   if (id !== undefined) return logits.map((_, i) => (i === id ? 0 : -Infinity));
-  return bias ? logits.map((x, i) => x + bias[i]) : logits;
+  if (!bias) return logits;
+  const used = new Set(seq);
+  return logits.map((x, i) => (used.has(i) ? x : x + bias[i]));
 }
 
 /** 从 [<s>] 开始自回归生成 24 个 id（不含 <s>）；bias 是主题加分，forced 是藏头（位置 → 字） */
@@ -73,7 +78,7 @@ export async function samplePoem(
 ): Promise<number[]> {
   let seq = [ids.bos];
   for (let pos = 0; pos < POEM_LEN; pos++) {
-    const logits = steer(maskLogits(await nextLogits(seq), pos, ids, opts.constrain), pos, opts.bias, opts.forced);
+    const logits = steer(maskLogits(await nextLogits(seq), pos, ids, opts.constrain), seq, opts.bias, opts.forced);
     seq = [...seq, sampleFromLogits(logits, opts.temperature, opts.rng)];
     await new Promise((r) => setTimeout(r, 0)); // 每个字之后让出主线程：CPU 后端一首诗要几秒，期间点击也要能响应
   }

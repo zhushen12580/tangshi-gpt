@@ -121,7 +121,20 @@ test('samplePoem：bias 加到 logits 上；forced 优先于 bias；被屏蔽的
   bias[IDS.comma] = 1000;
   const ids = await samplePoem(flat, IDS, { temperature: 1, constrain: true, rng: mulberry32(3), bias, forced: new Map([[0, 1]]) });
   expect(ids[0]).toBe(1);
-  for (let pos = 1; pos < 24; pos++) if (pos % 6 !== 5) expect(ids[pos]).toBe(5);
+  expect(ids[1]).toBe(5);
+  ids.forEach((id, pos) => pos % 6 !== 5 && expect(id).not.toBe(IDS.comma));
+});
+
+test('samplePoem：加分的字用过一次就不再加分（免得「秋秋秋」）；forced 写进去的字也算用过', async () => {
+  // 5、6 本身几乎抽不到（logit −50），只有加分时才会被抽中：用过之后不再加分，就不会再出现
+  const rare = async () => Float32Array.from({ length: V }, (_, i) => (i === 5 || i === 6 ? -50 : 0));
+  const bias = new Float32Array(V);
+  bias[5] = 1000;
+  bias[6] = 1000;
+  const ids = await samplePoem(rare, IDS, { temperature: 1, constrain: true, rng: mulberry32(3), bias, forced: new Map([[0, 6]]) });
+  expect(ids[1]).toBe(5);
+  expect(ids.filter((id) => id === 5)).toHaveLength(1);
+  expect(ids.filter((id) => id === 6)).toHaveLength(1);
 });
 
 const rec = (step: number, manual = false): SampleRecord => ({

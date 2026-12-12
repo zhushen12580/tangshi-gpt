@@ -9,7 +9,7 @@ export interface Prompt {
 export const PROMPT_MAX = 4;
 export const MIN_THEME_POEMS = 5;
 export const RELATED_COUNT = 16;
-export const THEME_BONUS = 3; // 主题词里的字：logit 加 3，概率约乘 20
+export const THEME_BONUS = 4; // 主题词里的字：logit 加 4，概率约乘 55（训练过的模型上实测：十首里七到十首含主题字）
 export const RELATED_BONUS = 1.5; // 相关字：概率约乘 4.5
 
 const PUNCT_RE = /[，。]/gu;
