@@ -144,3 +144,14 @@ test('主题与藏头', async ({ page }) => {
   expect(lines.map((l) => l[0]).join('')).toBe('春夏秋冬');
   expect(lines.map((l) => l.at(-1)).join('')).toBe('，。，。');
 });
+
+test('工具栏钉在顶上时，主题、藏头的错误提示也看得到', async ({ page }) => {
+  await openApp(page, '?backend=webgl'); // 默认 1280×720：够宽够高，工具栏会钉住
+  await waitReady(page);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.getByTestId('theme-input').fill('龘');
+  await page.getByTestId('generate').click();
+  const notice = page.getByTestId('prompt-error');
+  await expect(notice).toHaveText('主题里这些字不在字表中：龘');
+  await expect(notice).toBeInViewport();
+});

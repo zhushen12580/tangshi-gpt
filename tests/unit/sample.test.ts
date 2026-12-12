@@ -137,6 +137,15 @@ test('samplePoem：加分的字用过一次就不再加分（免得「秋秋秋�
   expect(ids.filter((id) => id === 6)).toHaveLength(1);
 });
 
+test('samplePoem：藏头后面才固定的字，前面也不加分（主题「秋」+ 藏头「春夏秋冬」只出现一个秋）', async () => {
+  const rare = async () => Float32Array.from({ length: V }, (_, i) => (i === 6 ? -50 : 0));
+  const bias = new Float32Array(V);
+  bias[6] = 1000;
+  const ids = await samplePoem(rare, IDS, { temperature: 1, constrain: true, rng: mulberry32(3), bias, forced: new Map([[12, 6]]) });
+  expect(ids[12]).toBe(6);
+  expect(ids.filter((id) => id === 6)).toHaveLength(1);
+});
+
 const rec = (step: number, manual = false): SampleRecord => ({
   step,
   valLoss: 5.4321,

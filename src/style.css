@@ -305,6 +305,16 @@ select:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+/* 主题、藏头的错误提示放在工具栏里，跟着它钉住，滚到下面点「立即生成」也看得到；空的时候移出排版，不占一行 */
+.toolbar .notice {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.toolbar .notice:empty {
+  position: absolute;
+}
+
 /* 三组放不进一行，存档一组总在第二行；屏幕够宽够高时才钉住，不然占掉太多看图的地方 */
 @media (min-width: 1100px) and (min-height: 640px) {
   .toolbar {

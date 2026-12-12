@@ -60,13 +60,13 @@ export function sampleFromLogits(logits: Float32Array, temperature: number, rng:
 
 /**
  * forced 指定了这一位就只留那个字；否则把 bias 加上去（被屏蔽的 -Infinity 加多少还是 -Infinity）。
- * 已经写过的字不再加分：固定加分会让常见的字满篇重复（「秋秋秋」），用过一次就够了
+ * 已经写过的字、藏头要固定的字都不再加分：固定加分会让常见的字满篇重复（「秋秋秋」），用过一次就够了
  */
 function steer(logits: Float32Array, seq: number[], bias?: Float32Array, forced?: Map<number, number>): Float32Array {
   const id = forced?.get(seq.length - 1);
   if (id !== undefined) return logits.map((_, i) => (i === id ? 0 : -Infinity));
   if (!bias) return logits;
-  const used = new Set(seq);
+  const used = new Set([...seq, ...(forced?.values() ?? [])]);
   return logits.map((x, i) => (used.has(i) ? x : x + bias[i]));
 }
 
