@@ -106,6 +106,46 @@ test('samplePoem：不约束、logits 偏向「。」时，第 0 位就是「。
   expect(ids[0]).toBe(IDS.period);
 });
 
+const flat = async () => new Float32Array(V);
+
+test('samplePoem：forced 的位置就是指定的字，其他位置照常约束', async () => {
+  const forced = new Map([[0, 1], [6, 2], [12, 3], [18, 4]]);
+  const ids = await samplePoem(flat, IDS, { temperature: 0.8, constrain: true, rng: mulberry32(7), forced });
+  expect([ids[0], ids[6], ids[12], ids[18]]).toEqual([1, 2, 3, 4]);
+  expect([ids[5], ids[11], ids[17], ids[23]]).toEqual([IDS.comma, IDS.period, IDS.comma, IDS.period]);
+});
+
+test('samplePoem：bias 加到 logits 上；forced 优先于 bias；被屏蔽的标点加分也抽不到', async () => {
+  const bias = new Float32Array(V);
+  bias[5] = 1000;
+  bias[IDS.comma] = 1000;
+  const ids = await samplePoem(flat, IDS, { temperature: 1, constrain: true, rng: mulberry32(3), bias, forced: new Map([[0, 1]]) });
+  expect(ids[0]).toBe(1);
+  expect(ids[1]).toBe(5);
+  ids.forEach((id, pos) => pos % 6 !== 5 && expect(id).not.toBe(IDS.comma));
+});
+
+test('samplePoem：加分的字用过一次就不再加分（免得「秋秋秋」）；forced 写进去的字也算用过', async () => {
+  // 5、6 本身几乎抽不到（logit −50），只有加分时才会被抽中：用过之后不再加分，就不会再出现
+  const rare = async () => Float32Array.from({ length: V }, (_, i) => (i === 5 || i === 6 ? -50 : 0));
+  const bias = new Float32Array(V);
+  bias[5] = 1000;
+  bias[6] = 1000;
+  const ids = await samplePoem(rare, IDS, { temperature: 1, constrain: true, rng: mulberry32(3), bias, forced: new Map([[0, 6]]) });
+  expect(ids[1]).toBe(5);
+  expect(ids.filter((id) => id === 5)).toHaveLength(1);
+  expect(ids.filter((id) => id === 6)).toHaveLength(1);
+});
+
+test('samplePoem：藏头后面才固定的字，前面也不加分（主题「秋」+ 藏头「春夏秋冬」只出现一个秋）', async () => {
+  const rare = async () => Float32Array.from({ length: V }, (_, i) => (i === 6 ? -50 : 0));
+  const bias = new Float32Array(V);
+  bias[6] = 1000;
+  const ids = await samplePoem(rare, IDS, { temperature: 1, constrain: true, rng: mulberry32(3), bias, forced: new Map([[12, 6]]) });
+  expect(ids[12]).toBe(6);
+  expect(ids.filter((id) => id === 6)).toHaveLength(1);
+});
+
 const rec = (step: number, manual = false): SampleRecord => ({
   step,
   valLoss: 5.4321,
@@ -138,6 +178,13 @@ test('formatMeta：步数、验证 loss、自动/手动、温度、约束/自由
   expect(formatMeta({ ...rec(100), temperature: 1.5, constrained: false })).toBe(
     '第 100 步 · 验证 loss 5.432 · 自动 · 温度 1.5 · 自由',
   );
+});
+
+test('formatMeta：有主题、藏头时接在后面；没有就和原来一样', () => {
+  expect(formatMeta({ ...rec(0, true), theme: '酒', acrostic: '春夏秋冬' })).toBe(
+    '第 0 步 · 验证 loss 5.432 · 手动 · 温度 0.8 · 约束 · 主题 酒 · 藏头 春夏秋冬',
+  );
+  expect(formatMeta({ ...rec(0, true), theme: '酒' })).toBe('第 0 步 · 验证 loss 5.432 · 手动 · 温度 0.8 · 约束 · 主题 酒');
 });
 
 test('poemLines、trainLineSet、copiedLines：按 5 字一行判断哪些行抄自训练集', () => {

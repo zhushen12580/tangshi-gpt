@@ -44,7 +44,7 @@ test('采样控件与键盘', async ({ page }) => {
 
   // Tab 顺序：从页面开头连续按 Tab，控件按顺序出现，焦点框可见
   const tabbed: string[] = [];
-  for (let i = 0; i < 18; i++) { // 「保存」是第 16 个焦点位：前面多了数据集下拉框、它的说明和「回到最好的一步」的说明
+  for (let i = 0; i < 22; i++) { // 「保存」是第 20 个焦点位：前面多了数据集下拉框、它的说明、「回到最好的一步」的说明，以及主题、藏头两个输入框和它们的说明
     await page.keyboard.press('Tab');
     const f = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement;
@@ -54,7 +54,7 @@ test('采样控件与键盘', async ({ page }) => {
     tabbed.push(f.id);
     expect(f.outline, f.id).not.toBe('none');
   }
-  const order = ['start-toggle', 'reset', 'temperature', 'constrain', 'generate', 'save'].map((id) => tabbed.indexOf(id));
+  const order = ['start-toggle', 'reset', 'temperature', 'constrain', 'theme-input', 'acrostic-input', 'generate', 'save'].map((id) => tabbed.indexOf(id));
   expect(order.every((i) => i >= 0), tabbed.join(',')).toBe(true);
   expect(order).toEqual([...order].sort((a, b) => a - b));
 
@@ -120,4 +120,38 @@ test('排队中的「立即生成」按点击时的温度和格式开关写', as
   await expect(metas).toHaveCount(2, { timeout: 60_000 });
   await expect(metas.nth(1)).toContainText('手动 · 温度 0.8 · 约束'); // 先点的在下面
   await expect(metas.nth(0)).toContainText('手动 · 温度 1.5 · 自由');
+});
+
+test('主题与藏头', async ({ page }) => {
+  await openApp(page, '?backend=webgl');
+  await waitReady(page);
+  const items = page.getByTestId('sample-item');
+
+  await page.getByTestId('theme-input').fill('酒酒酒酒酒');
+  await page.getByTestId('generate').click();
+  await expect(page.getByTestId('prompt-error')).toHaveText('主题最多 4 个字（当前 5 个）');
+  await expect(items).toHaveCount(0);
+
+  await page.getByTestId('theme-input').fill('酒');
+  await page.getByTestId('acrostic-input').fill('春夏秋冬');
+  await page.getByTestId('constrain').uncheck(); // 填了藏头仍按五绝格式写
+  await page.getByTestId('generate').click();
+  await expect(page.getByTestId('prompt-error')).toHaveText('');
+  await expect(items).toHaveCount(1, { timeout: 60_000 });
+  await expect(items.locator('.sample-meta')).toHaveText(/ · 约束 · 主题 酒 · 藏头 春夏秋冬$/);
+  await expect(items.locator('.sample-related')).toHaveText(/^主题「酒」加分的字：[一-鿿]( [一-鿿]){15}$/);
+  const lines = await items.locator('.poem-line').allTextContents();
+  expect(lines.map((l) => l[0]).join('')).toBe('春夏秋冬');
+  expect(lines.map((l) => l.at(-1)).join('')).toBe('，。，。');
+});
+
+test('工具栏钉在顶上时，主题、藏头的错误提示也看得到', async ({ page }) => {
+  await openApp(page, '?backend=webgl'); // 默认 1280×720：够宽够高，工具栏会钉住
+  await waitReady(page);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.getByTestId('theme-input').fill('龘');
+  await page.getByTestId('generate').click();
+  const notice = page.getByTestId('prompt-error');
+  await expect(notice).toHaveText('主题里这些字不在字表中：龘');
+  await expect(notice).toBeInViewport();
 });

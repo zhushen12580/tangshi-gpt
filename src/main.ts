@@ -10,6 +10,7 @@ import { guessText, overfitStatus, overfitText } from './explain';
 import { MODEL_DEFAULTS, attentionMaps, countParams, nextTokenLogits } from './model';
 import presets from './presets.json';
 import { findAnswer, softmax, topK, validatePrefix } from './probs';
+import { parsePrompt, promptSampling, type Prompt } from './prompt';
 import { mulberry32, seedFromSearch } from './rng';
 import { isWujue, maskLogits, pushSample, samplePoem, trainLineSet, type SampleRecord } from './sample';
 import { BATCH_SIZE, CPU_BATCH_SIZE, CPU_MICRO_BATCH, Trainer, type TrainState, type TrainStats } from './train';
@@ -26,6 +27,8 @@ const lossChart = $('loss-chart') as HTMLCanvasElement;
 const temperatureInput = $('temperature') as HTMLInputElement;
 const constrainBox = $('constrain') as HTMLInputElement;
 const generateBtn = $('generate') as HTMLButtonElement;
+const themeInput = $('theme-input') as HTMLInputElement;
+const acrosticInput = $('acrostic-input') as HTMLInputElement;
 setupExplainer($('explainer-open') as HTMLButtonElement, $('explainer-dialog') as HTMLDialogElement);
 
 // 浏览器刷新时可能恢复滑块位置，所以一开始就按滑块的实际值显示一次
@@ -200,17 +203,24 @@ Promise.all([backendReady, loadDatasetWithRetry()])
     };
 
     const readSettings = () => ({ temperature: Number(temperatureInput.value), constrained: constrainBox.checked });
-    // 按给定的温度和格式开关写一首诗，加进生成记录
+    // 按给定的温度和格式开关写一首诗，加进生成记录；prompt 只有「立即生成」才传，有藏头时总按五绝格式写
     const generate = async (
-      step: number, valLoss: number | null, manual: boolean, { temperature, constrained } = readSettings(),
+      step: number, valLoss: number | null, manual: boolean, settings = readSettings(), prompt?: Prompt,
     ) => {
+      const { temperature } = settings;
+      const constrained = settings.constrained || Boolean(prompt?.acrostic);
       const poem = await samplePoem((s) => nextTokenLogits(trainer.params, trainer.cfg, s), tokenIds, {
         temperature,
         constrain: constrained,
         rng: sampleRng,
+        ...(prompt ? promptSampling(prompt, ds.stoi, V) : {}),
       });
       const text = decode(poem, ds.vocab);
-      samples = pushSample(samples, { step, valLoss, temperature, constrained, manual, text, formatOk: isWujue(text) });
+      samples = pushSample(samples, {
+        step, valLoss, temperature, constrained, manual, text, formatOk: isWujue(text),
+        ...(prompt?.theme ? { theme: prompt.theme, related: prompt.related } : {}),
+        ...(prompt?.acrostic ? { acrostic: prompt.acrostic } : {}),
+      });
       renderSamples($('samples'), samples, trainLines);
       syncLatestPoem();
       if (manual && latest.selected) await refreshHeatmap();
@@ -400,11 +410,14 @@ Promise.all([backendReady, loadDatasetWithRetry()])
     });
 
     // 训练中排到当前这一步之后执行，训练不中断；步数和验证 loss 在那时才读，
-    // 温度和格式开关按点击时的（排队时调了滑块，不能改掉前一次点击的设置，verify 发现 F-0f8a9dbb12ed）
+    // 温度、格式开关、主题和藏头按点击时的（排队时调了滑块，不能改掉前一次点击的设置，verify 发现 F-0f8a9dbb12ed）
     generateBtn.addEventListener('click', () => {
       const settings = readSettings();
+      const parsed = parsePrompt(themeInput.value, acrosticInput.value, ds.stoi, ds.trainPoems);
+      $('prompt-error').textContent = parsed.ok ? '' : parsed.error;
+      if (!parsed.ok) return;
       return trainer.runBetweenSteps(() =>
-        generate(trainer.lossHistory.length, trainer.valHistory.at(-1)?.loss ?? null, true, settings));
+        generate(trainer.lossHistory.length, trainer.valHistory.at(-1)?.loss ?? null, true, settings, parsed.prompt));
     });
     generateBtn.disabled = false;
   })

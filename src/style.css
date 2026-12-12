@@ -296,9 +296,23 @@ select:disabled {
   width: 6rem;
 }
 
+.group input:not([type]) {
+  width: 5em; /* 主题、藏头最多 4 个字 */
+}
+
 .group output {
   min-width: 2em; /* 拖动时数字宽度变化不让后面的控件跳动 */
   font-variant-numeric: tabular-nums;
+}
+
+/* 主题、藏头的错误提示放在工具栏里，跟着它钉住，滚到下面点「立即生成」也看得到；空的时候移出排版，不占一行 */
+.toolbar .notice {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.toolbar .notice:empty {
+  position: absolute;
 }
 
 /* 三组放不进一行，存档一组总在第二行；屏幕够宽够高时才钉住，不然占掉太多看图的地方 */
@@ -541,6 +555,12 @@ main section h2::before {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5em;
+  margin: 0 0 0.25rem;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.sample-related {
   margin: 0 0 0.25rem;
   color: var(--ink-2);
   font-size: 0.8125rem;

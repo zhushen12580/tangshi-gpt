@@ -1,4 +1,5 @@
-// 生成记录：每条一首诗，标注步数、验证 loss、采样方式；新的在最上面。抄自训练集的行用朱砂色，并标出有几行
+// 生成记录：每条一首诗，标注步数、验证 loss、采样方式；新的在最上面。抄自训练集的行用朱砂色，并标出有几行；
+// 填了主题的，列出这次加分的字
 
 import { copiedLines, formatMeta, type SampleRecord } from '../sample';
 
@@ -23,7 +24,9 @@ function renderItem(r: SampleRecord, trainLines: Set<string>): HTMLLIElement {
   for (let i = 0; i < chars.length; i += 6) {
     poem.append(el('div', copied[i / 6] ? 'poem-line copied' : 'poem-line', chars.slice(i, i + 6).join('')));
   }
-  li.append(head, poem);
+  li.append(head);
+  if (r.theme && r.related?.length) li.append(el('p', 'sample-related', `主题「${r.theme}」加分的字：${r.related.join(' ')}`));
+  li.append(poem);
   return li;
 }
 
