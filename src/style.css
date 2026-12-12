@@ -296,6 +296,10 @@ select:disabled {
   width: 6rem;
 }
 
+.group input:not([type]) {
+  width: 5em; /* 主题、藏头最多 4 个字 */
+}
+
 .group output {
   min-width: 2em; /* 拖动时数字宽度变化不让后面的控件跳动 */
   font-variant-numeric: tabular-nums;
@@ -541,6 +545,12 @@ main section h2::before {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5em;
+  margin: 0 0 0.25rem;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.sample-related {
   margin: 0 0 0.25rem;
   color: var(--ink-2);
   font-size: 0.8125rem;

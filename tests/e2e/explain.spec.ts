@@ -11,7 +11,7 @@ test('大白话与问号', async ({ page }) => {
   await expect(page.getByTestId('explain-intro')).toHaveText(INTRO);
 
   const helps = page.locator('[data-testid^="help-"]:not([data-testid$="-text"])');
-  await expect(helps).toHaveCount(16); // 11 个原有的 + 数据集、基线、猜下一个字、轮数、回到最好的一步
+  await expect(helps).toHaveCount(18); // 11 个原有的 + 数据集、基线、猜下一个字、轮数、回到最好的一步、主题、藏头
   for (const label of await helps.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') ?? ''))) {
     expect(label).toMatch(/^说明：/);
     expect(label).not.toContain('查看');
